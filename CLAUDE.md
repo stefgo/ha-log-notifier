@@ -94,6 +94,10 @@ There is exactly one config entry (`single_config_entry: true`). Channels are
 
 - `LogNotifierRuntime` (on `entry.runtime_data`) ties store, rate limiter and
   subscribers together. It is rebuilt on every reload.
+- The `MessageStore` lives on `hass.data[DATA_STORE]` and is loaded once per HA
+  instance. Writes are delayed, so a reload that read the file again would lose
+  every message not yet written. A storage file edited by hand therefore needs
+  a restart, not a reload.
 - Frontend subscribers live on `hass.data[DATA_SUBSCRIBERS]`, **not** on the
   runtime — open cards must survive an entry reload.
 - HTTP view, WebSocket commands, services and the card are registered once per

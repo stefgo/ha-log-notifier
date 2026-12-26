@@ -2,15 +2,43 @@
 
 from __future__ import annotations
 
+import asyncio
+from unittest.mock import patch
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import WriteError
+from pytest_homeassistant_custom_component.common import MockConfigEntry, flush_store
 
-from custom_components.lognotifier.const import DOMAIN
+from custom_components.lognotifier.const import CONF_CHANNELS, DOMAIN, STORAGE_KEY
 from custom_components.lognotifier.services import (
     SERVICE_CLEAR,
     SERVICE_MARK_READ,
     SERVICE_SEND,
 )
+
+from .conftest import BACKUP_TOKEN, TWO_CHANNELS, channel_options
+
+RENAMED = {**TWO_CHANNELS, **channel_options(name="Renamed")}
+
+
+async def _send(hass: HomeAssistant, content: str, channel: str = "backups") -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SEND,
+        {"channel_id": channel, "content": content},
+        blocking=True,
+    )
+
+
+async def _change_channels(hass: HomeAssistant, entry, channels) -> None:
+    hass.config_entries.async_update_entry(entry, options={CONF_CHANNELS: channels})
+    await hass.async_block_till_done()
+
+
+def _contents(entry, channel: str = "backups") -> list[str]:
+    return [m.content for m in entry.runtime_data.store.messages(channel)]
 
 
 async def test_setup_registers_everything(hass: HomeAssistant, setup_entry) -> None:
@@ -60,13 +88,121 @@ async def test_changed_channels_reload_the_entry(
     hass: HomeAssistant, setup_entry
 ) -> None:
     """The update listener reloads, so the entities follow the channels."""
-    from custom_components.lognotifier.const import CONF_CHANNELS
-
-    from .conftest import channel_options
-
     hass.config_entries.async_update_entry(
         setup_entry, options={CONF_CHANNELS: channel_options()}
     )
     await hass.async_block_till_done()
 
     assert [channel.id for channel in setup_entry.runtime_data.channels] == ["backups"]
+
+
+async def test_changed_channels_keep_unsaved_messages(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """Writes are delayed; a reload must not fall back to the last file."""
+    for index in range(3):
+        await _send(hass, str(index))
+    old = setup_entry.runtime_data
+    newest = old.store.last_message("backups").id
+    old.mark_read("backups", newest - 1)
+
+    await _change_channels(hass, setup_entry, RENAMED)
+
+    assert setup_entry.runtime_data is not old
+    assert _contents(setup_entry) == ["2", "1", "0"]
+    store = setup_entry.runtime_data.store
+    assert store.last_read_id("backups") == newest - 1
+    await _send(hass, "next")
+    assert store.last_message("backups").id == newest + 1
+
+
+async def test_renamed_device_keeps_unsaved_messages(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """Renaming a device renames the channel, which reloads as well."""
+    await _send(hass, "hello")
+    registry = dr.async_get(hass)
+    device = next(
+        device
+        for device in dr.async_entries_for_config_entry(registry, setup_entry.entry_id)
+        if (DOMAIN, "backups") in device.identifiers
+    )
+    registry.async_update_device(device.id, name_by_user="Renamed")
+    await hass.async_block_till_done()
+
+    assert setup_entry.runtime_data.store.channel("backups").name == "Renamed"
+    assert _contents(setup_entry) == ["hello"]
+
+
+async def test_failed_write_does_not_cost_messages_on_reload(
+    hass: HomeAssistant, hass_storage, setup_entry
+) -> None:
+    """Home Assistant only logs a failed write, so nothing may rely on it."""
+    await _send(hass, "hello")
+    with patch(
+        "homeassistant.helpers.storage.Store._async_write_data",
+        side_effect=WriteError("disk full"),
+    ):
+        await flush_store(setup_entry.runtime_data.store._store)
+        await _change_channels(hass, setup_entry, RENAMED)
+
+    assert _contents(setup_entry) == ["hello"]
+    await flush_store(setup_entry.runtime_data.store._store)
+    saved = hass_storage[STORAGE_KEY]["data"]["channels"]["backups"]["messages"]
+    assert [message["content"] for message in saved] == ["hello"]
+
+
+async def test_message_in_flight_survives_the_reload(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth
+) -> None:
+    """A request accepted before the reload is confirmed after it."""
+    client = await hass_client_no_auth()
+    old = setup_entry.runtime_data
+    # By hand: the client sends its headers only together with the first data.
+    reader, writer = await asyncio.open_connection(client.host, client.port)
+    writer.write(
+        f"POST /api/{DOMAIN}/ingest/{BACKUP_TOKEN} HTTP/1.1\r\n"
+        "Host: test\r\nConnection: close\r\n"
+        "Content-Type: text/plain\r\nContent-Length: 4\r\n\r\n".encode()
+    )
+    # The rate limiter has seen the request, so the view now waits for the body.
+    async with asyncio.timeout(5):
+        while not old.rate_limiter.state():
+            await asyncio.sleep(0.01)
+    await _change_channels(hass, setup_entry, RENAMED)
+    assert setup_entry.runtime_data is not old
+
+    writer.write(b"slow")
+    status = await reader.readline()
+    writer.close()
+    assert b" 202 " in status
+    assert _contents(setup_entry) == ["slow"]
+
+
+async def test_deleted_channel_takes_its_messages_with_it(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """Keeping the store across reloads must not keep deleted channels."""
+    await _send(hass, "hello")
+    await _send(hass, "gone", "services")
+
+    await _change_channels(hass, setup_entry, channel_options())
+    await _change_channels(hass, setup_entry, TWO_CHANNELS)
+
+    assert _contents(setup_entry) == ["hello"]
+    assert _contents(setup_entry, "services") == []
+
+
+async def test_new_entry_does_not_inherit_messages(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """Removing the integration and adding it again starts empty."""
+    await _send(hass, "hello")
+    await hass.config_entries.async_remove(setup_entry.entry_id)
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_CHANNELS: {}})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await _change_channels(hass, entry, TWO_CHANNELS)
+    assert _contents(entry) == []

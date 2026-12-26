@@ -16,3 +16,6 @@ Nothing inside an HTML comment is published.
   script that shortens its text can produce one — used to keep *all* channels from being
   saved, so everything since then was gone after a restart. The broken half is now shown
   as `�`.
+- **Changing a channel keeps its messages.** Editing the options or renaming a device
+  used to drop all messages and read positions of the last seconds, on every channel,
+  and to assign message numbers twice.

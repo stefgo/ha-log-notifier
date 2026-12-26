@@ -35,12 +35,20 @@ PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 PURGE_INTERVAL = timedelta(hours=6)
 
 DATA_SETUP_DONE = f"{DOMAIN}_setup_done"
+DATA_STORE = f"{DOMAIN}_store"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: LogNotifierConfigEntry) -> bool:
     """Set up the integration."""
-    store = MessageStore(Store(hass, STORAGE_VERSION, STORAGE_KEY))
-    await store.async_load()
+    # The messages outlive a reload: they are written with a delay, so reading
+    # the file again would drop whatever has not reached it yet. Saving on
+    # unload would not be enough — a failed write is only logged, and a request
+    # still in flight publishes into the store of the previous setup.
+    store: MessageStore | None = hass.data.get(DATA_STORE)
+    if store is None:
+        store = MessageStore(Store(hass, STORAGE_VERSION, STORAGE_KEY))
+        await store.async_load()
+        hass.data[DATA_STORE] = store
     runtime = LogNotifierRuntime(hass, entry, store)
     entry.runtime_data = runtime
 
