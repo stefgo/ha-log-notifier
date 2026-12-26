@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 
 import pytest
 from conftest import PACKAGE
@@ -511,9 +512,49 @@ def test_body_that_is_not_utf8_is_rejected():
         ingest.parse_body(b"\xff\xfe")
 
 
-def test_body_with_broken_json_is_rejected():
+def test_broken_json_is_rejected_when_declared():
     with pytest.raises(ingest.PayloadError, match="Invalid JSON"):
-        ingest.parse_body(b'{"content": ')
+        ingest.parse_body(b'{"content": ', is_json=True)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"msg": "a"}\n{"msg": "b"}',
+        '{"level": "error", "message": "a"}\n{"level": "info", "message": "b"}',
+        '{"lvl": "info", "msg": "a"}',
+        '{"PRIORITY": "3", "MESSAGE": "a"}',
+        "{eth0} down",
+        "{{ states }}",
+        "{'content': 1}",
+        "{}",
+        '{"level": "ERROR", "content": "a "quoted" word"}',
+        '{"content": ' + "9" * 5000 + "}",
+    ],
+)
+def test_undeclared_body_that_is_no_message_is_text(body):
+    parsed = ingest.parse_body(body.encode(), default_level="WARNING")
+    assert (parsed.format, parsed.content) == (const.FORMAT_PLAIN, body)
+    assert parsed.level == "WARNING"
+    # Declared as JSON, the sender gets to know what is wrong instead.
+    with pytest.raises(ingest.PayloadError):
+        ingest.parse_body(body.encode(), is_json=True)
+
+
+@pytest.mark.parametrize(
+    "body", ['{"content": ""}', '{"content": "a", "level": "purple"}']
+)
+def test_undeclared_message_with_a_mistake_is_rejected(body):
+    with pytest.raises(ingest.PayloadError):
+        ingest.parse_body(body.encode())
+
+
+@pytest.mark.parametrize("key", ["content", "message", "text", "blocks"])
+def test_undeclared_message_is_recognized(key):
+    value = ["a"] if key == "blocks" else "a"
+    parsed = ingest.parse_body(json.dumps({key: value}).encode())
+    assert parsed.format == const.FORMAT_MARKDOWN
+    assert parsed.content == "a" or parsed.blocks == [{"type": "text", "text": "a"}]
 
 
 # --- MQTT topic filters ----------------------------------------------------

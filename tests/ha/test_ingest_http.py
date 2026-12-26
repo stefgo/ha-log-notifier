@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.lognotifier.const import (
     CONF_CHANNELS,
+    FORMAT_PLAIN,
     LEVEL_ERROR,
     LEVEL_INFO,
     LEVEL_WARNING,
@@ -150,6 +151,21 @@ async def test_body_without_content_type_is_read_as_json_when_it_looks_like_it(
 
     assert response.status == 202
     assert setup_entry.runtime_data.store.messages("backups")[0].content == "from curl"
+
+
+async def test_json_log_without_content_type_is_text(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth
+) -> None:
+    """`… | curl --data-binary @-` with lines that are JSON, but no message."""
+    client = await hass_client_no_auth()
+    log = '{"msg": "one"}\n{"msg": "two"}'
+
+    response = await client.post(URL, params={"level": "WARNING"}, data=log)
+
+    assert response.status == 202
+    message = setup_entry.runtime_data.store.messages("backups")[0]
+    assert (message.content, message.level) == (log, LEVEL_WARNING)
+    assert message.format == FORMAT_PLAIN
 
 
 async def test_unknown_token_is_rejected(
@@ -329,7 +345,9 @@ async def test_number_without_a_value_is_reported(
     """The sender's mistake, so 400 with the reason instead of 500."""
     client = await hass_client_no_auth()
 
-    response = await client.post(URL, data=body.encode())
+    response = await client.post(
+        URL, data=body.encode(), headers={"Content-Type": "application/json"}
+    )
 
     assert response.status == 400
     assert reason in (await response.json())["message"]

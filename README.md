@@ -132,8 +132,13 @@ Foreign level names are translated: `crit`, `fatal`, `err` → `ERROR`,
 values work too, both on the syslog (0–7) and the Python logging scale (10–50).
 
 Without `Content-Type: application/json` the body counts as plain text and
-lands in the channel as `plain`. Level, source and title then come from the
-query parameters `?level=`, `?source=` and `?title=`; with JSON, `level` and
+lands in the channel as `plain`. The one exception is a JSON object with
+`content`, `message`, `text` or `blocks`: it is read as JSON all the same, since
+`curl -d` does not set the header. Better set the header for JSON anyway — only
+then is broken JSON refused with `400` instead of arriving as text.
+
+For plain text, level, source and title come from the query parameters
+`?level=`, `?source=` and `?title=`; with JSON, `level` and
 `source` serve as defaults that the payload may override.
 
 Size and throughput are capped, see [Limits](#limits): a body over 16 KiB is
@@ -162,7 +167,8 @@ mosquitto_pub -h broker.example -t lognotifier/backups \
 journalctl -u myservice -n 20 --no-pager | mosquitto_pub -h broker.example -t lognotifier/myservice -s
 ```
 
-A payload that starts with `{` is read as JSON, anything else as plain text.
+A JSON object with `content`, `message`, `text` or `blocks` is read as a message,
+anything else as plain text — broken JSON and the lines of a JSON log included.
 There are no query parameters here, so plain text always arrives as `INFO`
 without title or source — send JSON when the level matters.
 

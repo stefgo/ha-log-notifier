@@ -84,6 +84,22 @@ async def test_plain_text_lands_as_info(hass: HomeAssistant, mqtt_entry) -> None
     ]
 
 
+@pytest.mark.parametrize(
+    "payload",
+    ['{"msg": "one"}\n{"msg": "two"}', '{"content": ', '{"level": ' + "9" * 5000 + "}"],
+    ids=["log-lines", "broken-json", "digits"],
+)
+async def test_brace_without_a_message_lands_as_text(
+    hass: HomeAssistant, mqtt_entry, payload: str
+) -> None:
+    """Nobody would see the refusal, so it arrives the way it was sent."""
+    async_fire_mqtt_message(hass, TOPIC, payload)
+    await hass.async_block_till_done()
+
+    messages = _messages(mqtt_entry)
+    assert [(m.content, m.level) for m in messages] == [(payload.strip(), LEVEL_INFO)]
+
+
 async def test_retained_message_is_ignored(hass: HomeAssistant, mqtt_entry) -> None:
     """The broker repeats a retained message on every subscribe."""
     async_fire_mqtt_message(hass, TOPIC, "stale", retain=True)
@@ -104,7 +120,6 @@ async def test_other_topics_are_ignored(hass: HomeAssistant, mqtt_entry) -> None
     "payload",
     [
         pytest.param(b"\xff\xfe", id="not-utf8"),
-        pytest.param(b'{"content": ', id="broken-json"),
         pytest.param(b'{"content": "a", "level": "purple"}', id="unknown-level"),
         pytest.param(b"x" * (MAX_BODY_BYTES + 1), id="too-large"),
         pytest.param(b"", id="empty"),
@@ -225,7 +240,7 @@ async def test_diagnostics_show_the_subscriptions(
     }
 
 
-@pytest.mark.parametrize("level", ["NaN", '"²"', "9" * 5000])
+@pytest.mark.parametrize("level", ["NaN", '"²"'])
 async def test_number_without_a_value_costs_one_warning(
     hass: HomeAssistant, mqtt_entry, caplog: pytest.LogCaptureFixture, level: str
 ) -> None:

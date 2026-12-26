@@ -349,6 +349,23 @@ def parse_text(
     )
 
 
+#: What tells a message from any other JSON object, like a line of a JSON log.
+MESSAGE_KEYS = frozenset({"content", "message", "text", "blocks"})
+
+
+def _load_json(body: str) -> Any:
+    """``json.loads`` with every failure as a ``PayloadError``."""
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as err:
+        raise PayloadError(f"Invalid JSON: {err.msg}") from err
+    except (RecursionError, ValueError) as err:
+        # Well-formed, but beyond what Python converts (4300 digits).
+        raise PayloadError(
+            "Invalid JSON: number too long or nested too deeply"
+        ) from err
+
+
 def parse_body(
     raw: bytes,
     *,
@@ -359,9 +376,10 @@ def parse_body(
 ) -> ParsedMessage:
     """Turn a raw body into a message — the part every transport shares.
 
-    ``is_json`` is what the transport knows about the body (a content type);
-    without it a body that starts with ``{`` is still taken as JSON, anything
-    else as plain text.
+    ``is_json`` is what the transport knows about the body (a content type).
+    Without it — ``curl -d`` declares a form — an object with one of the
+    ``MESSAGE_KEYS`` is still taken as a message. Anything else is plain text,
+    such as the lines of a JSON log.
     """
     try:
         body = raw.decode("utf-8")
@@ -369,17 +387,15 @@ def parse_body(
         raise PayloadError("Body is not UTF-8") from err
     if is_json or body.lstrip().startswith("{"):
         try:
-            data = json.loads(body)
-        except json.JSONDecodeError as err:
-            raise PayloadError(f"Invalid JSON: {err.msg}") from err
-        except (RecursionError, ValueError) as err:
-            # Well-formed, but beyond what Python converts (4300 digits).
-            raise PayloadError(
-                "Invalid JSON: number too long or nested too deeply"
-            ) from err
-        return parse_payload(
-            data, default_level=default_level, default_source=default_source
-        )
+            data = _load_json(body)
+        except PayloadError:
+            if is_json:
+                raise
+            data = None
+        if is_json or (isinstance(data, dict) and not MESSAGE_KEYS.isdisjoint(data)):
+            return parse_payload(
+                data, default_level=default_level, default_source=default_source
+            )
     return parse_text(
         body,
         default_level=default_level,
