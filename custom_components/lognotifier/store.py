@@ -228,10 +228,15 @@ class MessageStore:
         buffer.messages.clear()
         self._schedule_save()
 
-    def purge_aged(self, now: float | None = None) -> int:
-        """Drop messages that are older than the channel limit."""
+    def purge_aged(self, now: float | None = None) -> list[str]:
+        """Drop messages that are older than the channel limit.
+
+        Returns the IDs of the channels that lost messages. Every message is
+        looked at, not only the oldest entries: senders may supply their own
+        timestamp, so the buffer is in order of arrival, not of age.
+        """
         now = now if now is not None else time.time()
-        removed = 0
+        changed: list[str] = []
         for channel_id, channel in self._channels.items():
             if not channel.max_age_days:
                 continue
@@ -239,12 +244,13 @@ class MessageStore:
             buffer = self._buffers.get(channel_id)
             if buffer is None:
                 continue
-            while buffer.messages and buffer.messages[0].ts < cutoff:
-                buffer.messages.popleft()
-                removed += 1
-        if removed:
+            kept = [message for message in buffer.messages if message.ts >= cutoff]
+            if len(kept) < len(buffer.messages):
+                buffer.messages = deque(kept, maxlen=buffer.messages.maxlen)
+                changed.append(channel_id)
+        if changed:
             self._schedule_save()
-        return removed
+        return changed
 
     # --- Reading -----------------------------------------------------------
 

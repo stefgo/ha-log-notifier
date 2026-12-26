@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
 from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import WriteError
-from pytest_homeassistant_custom_component.common import MockConfigEntry, flush_store
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    flush_store,
+)
 
+from custom_components.lognotifier import PURGE_INTERVAL
 from custom_components.lognotifier.const import CONF_CHANNELS, DOMAIN, STORAGE_KEY
+from custom_components.lognotifier.ingest import ParsedMessage
 from custom_components.lognotifier.services import (
     SERVICE_CLEAR,
     SERVICE_MARK_READ,
@@ -35,6 +44,15 @@ async def _send(hass: HomeAssistant, content: str, channel: str = "backups") -> 
 async def _change_channels(hass: HomeAssistant, entry, channels) -> None:
     hass.config_entries.async_update_entry(entry, options={CONF_CHANNELS: channels})
     await hass.async_block_till_done()
+
+
+def _publish_old(entry, content: str = "old", channel: str = "backups") -> None:
+    """A message past the default age limit — only a sender's own time is."""
+    runtime = entry.runtime_data
+    runtime.publish(
+        runtime.store.channel(channel),
+        ParsedMessage(level="ERROR", content=content, ts=time.time() - 40 * 86400),
+    )
 
 
 def _contents(entry, channel: str = "backups") -> list[str]:
@@ -229,3 +247,43 @@ async def test_steady_stream_is_saved(
         if saved():
             break
     assert saved()
+
+
+async def test_purge_updates_counters_and_cards(
+    hass: HomeAssistant, setup_entry, monkeypatch
+) -> None:
+    """The timer has to run in the event loop and report what it removed."""
+    runtime = setup_entry.runtime_data
+    _publish_old(setup_entry)
+    await _send(hass, "recent", "services")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.lognotifier_backups_unread").state == "1"
+
+    threads = []
+    purge = runtime.store.purge_aged
+    monkeypatch.setattr(
+        runtime.store,
+        "purge_aged",
+        lambda: (threads.append(threading.current_thread()), purge())[1],
+    )
+    events = []
+    runtime.subscribe(lambda event, payload: events.append((event, payload)))
+    async_fire_time_changed(hass, dt_util.utcnow() + PURGE_INTERVAL)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert threads == [threading.main_thread()]
+    assert _contents(setup_entry) == []
+    assert hass.states.get("sensor.lognotifier_backups_unread").state == "0"
+    # Only the channel that changed is reported.
+    assert [(event, data["channel"]["id"]) for event, data in events] == [
+        ("channel", "backups")
+    ]
+
+
+async def test_reload_purges_as_well(hass: HomeAssistant, setup_entry) -> None:
+    """The interval starts over with every setup and might never elapse."""
+    _publish_old(setup_entry)
+    await _change_channels(hass, setup_entry, RENAMED)
+
+    assert _contents(setup_entry) == []
+    assert hass.states.get("sensor.lognotifier_backups_unread").state == "0"

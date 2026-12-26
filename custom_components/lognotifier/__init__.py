@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
@@ -62,13 +62,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: LogNotifierConfigEntry) 
         await _async_register_card(hass)
         hass.data[DATA_SETUP_DONE] = True
 
+    # A callback, not a lambda: Home Assistant runs anything unmarked in a
+    # worker thread, where neither the store nor the entities may be touched.
+    @callback
+    def _purge(_now: datetime) -> None:
+        runtime.purge_aged()
+
+    # Also right away: the interval starts over with every restart and reload
+    # and might never elapse. Nobody has to be told yet — the entities read
+    # their first state below, and the cards get the full list at the end.
+    store.purge_aged()
     entry.async_on_unload(
-        async_track_time_interval(
-            hass,
-            lambda _now: store.purge_aged(),
-            PURGE_INTERVAL,
-            cancel_on_shutdown=True,
-        )
+        async_track_time_interval(hass, _purge, PURGE_INTERVAL, cancel_on_shutdown=True)
     )
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     entry.async_on_unload(async_track_device_renames(hass, entry))

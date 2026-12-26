@@ -24,3 +24,16 @@ Nothing inside an HTML comment is published.
 - **Busy channels are saved as well.** Saving waited for ten seconds without a new
   message, so with a steady stream it never happened, and a crash or power cut cost
   everything since the last pause. Messages are now written after a minute at the latest.
+
+### Old messages are removed reliably
+
+Messages past the age limit of their channel are now removed at every start as well as
+every six hours, and the counters and cards follow at once. Until now a single message
+dated in the future kept everything after it from being removed, and a counter could go on
+showing messages that no longer existed.
+
+**Before you upgrade:** the first start removes everything that is older than the limit of
+its channel, unread messages included. The default is 30 days; raise the limit in the
+channel's settings first if you want to keep more. A device without a working clock that
+sends a `timestamp` from 1970 loses its messages the same way — leave the field out and
+the time of arrival counts.

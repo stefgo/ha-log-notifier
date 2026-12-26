@@ -141,6 +141,11 @@ class LogNotifierRuntime:
         self.store.clear(channel_id)
         self._changed(channel_id)
 
+    def purge_aged(self) -> None:
+        """Drop messages past their channel's age limit."""
+        for channel_id in self.store.purge_aged():
+            self._changed(channel_id)
+
     def _changed(self, channel_id: str) -> None:
         """Let the entities recompute and report the channel state to the cards."""
         async_dispatcher_send(self.hass, f"{SIGNAL_CHANNEL_UPDATED}_{channel_id}")

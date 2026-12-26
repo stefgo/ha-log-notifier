@@ -165,14 +165,41 @@ def test_purge_drops_old_messages():
     now = 1_000_000.0
     add(store, "INFO", ts=now - 2 * 86400)
     recent = add(store, "INFO", ts=now - 60)
-    assert store.purge_aged(now) == 1
+    assert store.purge_aged(now) == ["backups"]
     assert [m.id for m in store.messages("backups")] == [recent.id]
 
 
 def test_purge_without_age_limit_does_nothing():
     store, _ = make_store([make_channel(max_age_days=0)])
     add(store, "INFO", ts=0.0)
-    assert store.purge_aged(1_000_000.0) == 0
+    assert store.purge_aged(1_000_000.0) == []
+
+
+def test_purge_looks_past_a_message_from_the_future():
+    # The buffer is in order of arrival; a sender with a wrong clock must not
+    # keep everything that came after it.
+    store, _ = make_store([make_channel(max_age_days=1, max_messages=3)])
+    now = 1_000_000.0
+    future = add(store, "INFO", ts=now + 400 * 86400)
+    add(store, "INFO", ts=now - 2 * 86400)
+    recent = add(store, "INFO", ts=now - 60)
+    store.purge_aged(now)
+    assert [m.id for m in store.messages("backups")] == [recent.id, future.id]
+    # The capacity of the buffer has to survive the purge.
+    for _ in range(5):
+        add(store, "INFO", ts=now)
+    assert len(store.messages("backups")) == 3
+
+
+def test_purge_only_names_the_channels_that_changed():
+    store, fake = make_store([make_channel(), make_channel(id="services")])
+    now = 10_000_000.0
+    add(store, "INFO", ts=now - 31 * 86400)
+    add(store, "INFO", channel_id="services", ts=now)
+    assert store.purge_aged(now) == ["backups"]
+    fake.saved = None
+    assert store.purge_aged(now) == []
+    assert fake.saved is None
 
 
 def test_messages_filters_and_paginates():

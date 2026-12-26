@@ -698,8 +698,8 @@ Messages live in memory as a ring buffer and are written to
 minute at the latest when changes keep coming. A crash or a power cut costs
 what is not written yet; a regular restart costs nothing. Per channel there is a
 maximum count (default 500, max. 5000) and a maximum age (default 30 days, max. 365,
-`0` = unlimited); anything older is cleaned up on write and every six hours.
-When a channel is deleted, its messages go with it.
+`0` = unlimited); anything older is removed at startup and every six hours,
+whether it was read or not. When a channel is deleted, its messages go with it.
 
 The read position is a watermark per channel (`last_read_id`) and never moves
 backwards — two clients acknowledging in different orders cannot inflate the
