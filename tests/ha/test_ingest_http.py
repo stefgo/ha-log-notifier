@@ -296,3 +296,51 @@ async def test_body_in_pieces_is_still_limited(
 
     assert response.status == 413
     assert setup_entry.runtime_data.store.messages("backups") == []
+
+
+async def test_token_with_an_umlaut_is_unknown(
+    hass: HomeAssistant,
+    setup_entry,
+    hass_client_no_auth,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Whoever has no token must not be able to cause an error either."""
+    client = await hass_client_no_auth()
+
+    response = await client.post("/api/lognotifier/ingest/tökén", data="x")
+
+    assert response.status == 401
+    assert not [record for record in caplog.records if record.exc_info]
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ('{"content": "a", "level": NaN}', "Unknown level"),
+        ('{"content": "a", "level": 1e999}', "Unknown level"),
+        ('{"content": "a", "level": "²"}', "Unknown level"),
+        ('{"content": "a", "level": ' + "9" * 5000 + "}", "Invalid JSON"),
+    ],
+    ids=["nan", "infinity", "superscript", "digits"],
+)
+async def test_number_without_a_value_is_reported(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth, body: str, reason: str
+) -> None:
+    """The sender's mistake, so 400 with the reason instead of 500."""
+    client = await hass_client_no_auth()
+
+    response = await client.post(URL, data=body.encode())
+
+    assert response.status == 400
+    assert reason in (await response.json())["message"]
+    assert setup_entry.runtime_data.store.messages("backups") == []
+
+
+async def test_unknown_level_in_the_query_is_reported(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth
+) -> None:
+    client = await hass_client_no_auth()
+
+    response = await client.post(URL, params={"level": "²"}, data="x")
+
+    assert response.status == 400

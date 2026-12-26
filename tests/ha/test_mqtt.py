@@ -223,3 +223,19 @@ async def test_diagnostics_show_the_subscriptions(
         "configured": {"backups": TOPIC},
         "subscribed": {"backups": TOPIC},
     }
+
+
+@pytest.mark.parametrize("level", ["NaN", '"²"', "9" * 5000])
+async def test_number_without_a_value_costs_one_warning(
+    hass: HomeAssistant, mqtt_entry, caplog: pytest.LogCaptureFixture, level: str
+) -> None:
+    """The reason goes into the log, without a traceback."""
+    caplog.clear()
+
+    async_fire_mqtt_message(hass, TOPIC, f'{{"content": "a", "level": {level}}}')
+    await hass.async_block_till_done()
+
+    assert _messages(mqtt_entry) == []
+    problems = [record for record in caplog.records if record.levelname != "DEBUG"]
+    assert [record.levelname for record in problems] == ["WARNING"]
+    assert "Discarded a message for channel backups" in problems[0].getMessage()

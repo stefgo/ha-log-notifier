@@ -65,9 +65,16 @@ class LogNotifierIngestView(HomeAssistantView):
 
     @staticmethod
     def _match_channel(runtime: LogNotifierRuntime, token: str) -> Channel | None:
-        """Token → channel, in constant time per candidate."""
+        """Token → channel, in constant time per candidate.
+
+        As bytes: ``compare_digest`` refuses text that is not plain ASCII, and
+        anybody can put an umlaut into the URL.
+        """
+        sent = token.encode("utf-8", "surrogatepass")
         for channel in runtime.channels:
-            if channel.token and hmac.compare_digest(channel.token, token):
+            if channel.token and hmac.compare_digest(
+                channel.token.encode("utf-8"), sent
+            ):
                 return channel
         return None
 

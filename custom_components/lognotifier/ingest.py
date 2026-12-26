@@ -372,6 +372,11 @@ def parse_body(
             data = json.loads(body)
         except json.JSONDecodeError as err:
             raise PayloadError(f"Invalid JSON: {err.msg}") from err
+        except (RecursionError, ValueError) as err:
+            # Well-formed, but beyond what Python converts (4300 digits).
+            raise PayloadError(
+                "Invalid JSON: number too long or nested too deeply"
+            ) from err
         return parse_payload(
             data, default_level=default_level, default_source=default_source
         )

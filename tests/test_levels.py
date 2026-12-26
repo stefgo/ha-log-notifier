@@ -63,3 +63,13 @@ def test_slugify_creates_unique_ids():
     second = models.slugify_id("Backups & Café", taken)
     assert first == "backups_cafe"
     assert second == "backups_cafe_2"
+
+
+def test_numbers_without_a_value_are_unknown():
+    for value in (float("nan"), float("inf"), float("-inf"), "²", "①", "9" * 5000):
+        assert models.normalize_level(value) is None
+
+
+def test_large_numbers_still_count_as_severe():
+    for value in (1e300, 10**400, "9" * 400):
+        assert models.normalize_level(value) == "ERROR"

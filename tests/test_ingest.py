@@ -573,3 +573,9 @@ def test_timestamp_keeps_the_last_date_there_is():
 def test_timestamp_rejects_unusable_numbers(value):
     with pytest.raises(ingest.PayloadError):
         ingest.parse_payload({"content": "a", "timestamp": value})
+
+
+def test_number_too_long_for_python_is_invalid_json():
+    body = b'{"content": ' + b"9" * 5000 + b"}"
+    with pytest.raises(ingest.PayloadError, match="Invalid JSON"):
+        ingest.parse_body(body, is_json=True)

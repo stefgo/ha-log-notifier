@@ -92,15 +92,27 @@ def normalize_level(value: Any, default: str = LEVEL_INFO) -> str | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int | float):
-        return level_from_severity(int(value))
+        return _level_from_number(value)
     if not isinstance(value, str):
         return None
     text = value.strip().upper()
     if not text:
         return default
     if text.isdigit():
-        return level_from_severity(int(text))
+        return _level_from_number(text)
     return LEVEL_ALIASES.get(text)
+
+
+def _level_from_number(value: float | str) -> str | None:
+    """``None`` for what passes as a number but has no whole value.
+
+    That is NaN, infinity, a digit like "²", or more digits than Python is
+    willing to convert.
+    """
+    try:
+        return level_from_severity(int(value))
+    except (OverflowError, ValueError):
+        return None
 
 
 def level_from_severity(severity: int) -> str:

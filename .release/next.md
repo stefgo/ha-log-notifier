@@ -9,3 +9,11 @@ dev keeps the text; the stable release from main empties this file again.
 
 Nothing inside an HTML comment is published.
 -->
+
+### Unusable input gets a proper answer
+
+- **An odd level or an overlong number is answered with `400` and the reason**, no longer
+  with `500` and a traceback in the log. This concerns levels such as `NaN` or `²` and
+  numbers of more than 4300 digits. Over MQTT it costs one warning.
+- **A token with an umlaut is answered with `401`** like any other unknown token. So far
+  anybody who could reach the URL could fill the log with tracebacks that way.
