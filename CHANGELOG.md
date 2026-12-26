@@ -8,6 +8,90 @@ An entry is put together by the release workflow: the text written by hand in
 are added to the release page and do not belong in an entry. The entries up to
 1.4.2 were written by hand as a whole.
 
+## [1.5.1](https://github.com/stefgo/ha-log-notifier/compare/v1.5.0...v1.5.1) (2026-12-26)
+
+### Messages are no longer lost
+
+- **Half an emoji no longer blocks saving.** A message with a character cut in half — a
+  script that shortens its text can produce one — used to keep *all* channels from being
+  saved, so everything since then was gone after a restart. The broken half is now shown
+  as `�`.
+- **Changing a channel keeps its messages.** Editing the options or renaming a device
+  used to drop all messages and read positions of the last seconds, on every channel,
+  and to assign message numbers twice.
+- **Messages sent in several pieces arrive complete.** Over HTTP only the first piece was
+  read: plain text was cut off without an error, JSON was refused with `400`.
+- **Busy channels are saved as well.** Saving waited for ten seconds without a new
+  message, so with a steady stream it never happened, and a crash or power cut cost
+  everything since the last pause. Messages are now written after a minute at the latest.
+
+### Old messages are removed reliably
+
+Messages past the age limit of their channel are now removed at every start as well as
+every six hours, and the counters and cards follow at once. Until now a single message
+dated in the future kept everything after it from being removed, and a counter could go on
+showing messages that no longer existed.
+
+A `timestamp` in milliseconds, such as `Date.now()` in JavaScript, is now understood —
+also in messages that are already stored. So far it was read as seconds and gave a date
+thousands of years ahead. A `timestamp` that is not a usable number is refused with `400`.
+
+**Before you upgrade:** the first start removes everything that is older than the limit of
+its channel, unread messages included. The default is 30 days; raise the limit in the
+channel's settings first if you want to keep more. A device without a working clock that
+sends a `timestamp` from 1970 loses its messages the same way — leave the field out and
+the time of arrival counts.
+
+### Push notifications
+
+- **A broken notify service no longer silences the others.** After a replaced phone or a
+  typo in a service name, every device listed after it got nothing.
+- **Quiet hours with the same start and end are off.** Setting both to 00:00 used to mean
+  quiet around the clock, so messages without an exempted level were never pushed.
+- **A message that is only a code block is no longer pushed empty.**
+
+**The blueprint has to be imported again** to get these fixes — an update through HACS does not
+include it. Open **Settings → Automations & scenes → Blueprints** and choose
+**Re-import blueprint** in the menu of "Log Notifier — Push notification". Existing
+automations keep their settings.
+
+### Diagnostics without message text
+
+The diagnostics file contained the last message of every channel in full. Now it only says
+how that message was built. If you have attached such a file from an earlier version to a
+public issue, check it for passwords and addresses.
+
+### Permissions
+
+- **Emptying a channel takes an administrator**, also through the `lognotifier.clear`
+  action. So far only the card checked that. Automations keep working, but a dashboard
+  button that runs a script with this action now refuses users without administrator
+  rights.
+- **Marking as read no longer reaches into the future.** A number that is too high in
+  `lognotifier.mark_read` kept the counter at 0 for good, across restarts. It now stops at
+  the newest message, and a read position that is already wrong is corrected at the start.
+
+### If you copied the automation from the README
+
+The example that pushes as soon as an `ERROR` is unread never fired, and the README named
+entities that new installations do not have. Both are corrected; take the example again
+from the section "Entities across all channels". The push blueprint is not affected.
+
+### Bug Fixes
+
+* Keep half an emoji from blocking every save ([7aa42b1](https://github.com/stefgo/ha-log-notifier/commit/7aa42b1c3022df0292871ab1c43b3509beb4017d))
+* Keep message text out of the diagnostics ([156d5e6](https://github.com/stefgo/ha-log-notifier/commit/156d5e600aa929300a50e0bc0efeb6b73000ef17))
+* Keep the read position within the messages there are ([8e35d2c](https://github.com/stefgo/ha-log-notifier/commit/8e35d2c773e1d3151c0d501e4456e0fcd5f75380))
+* Keep unsaved messages when the channels change ([cd6c968](https://github.com/stefgo/ha-log-notifier/commit/cd6c968e474b7398264d00186ef9dc1821f6404d))
+* Let only administrators empty a channel ([9803c81](https://github.com/stefgo/ha-log-notifier/commit/9803c811e22261e417c4b37a466fa1b433e88d06))
+* Push the text of a message that is only a code block ([7fe9339](https://github.com/stefgo/ha-log-notifier/commit/7fe93395fa6a31d76223e833763387119d709da9))
+* Push to every device even when one service is broken ([8684ccb](https://github.com/stefgo/ha-log-notifier/commit/8684ccbea6b077eea0eeee2993eaca3ffdcdcb17))
+* Read ingest bodies that arrive in several pieces ([d2cf461](https://github.com/stefgo/ha-log-notifier/commit/d2cf461ce8418b926a9ece4abf0e851caa376db4))
+* Remove aged messages reliably and report it ([3bb2c3e](https://github.com/stefgo/ha-log-notifier/commit/3bb2c3e7bb6d4c94539747dbacad44b24d32cadb))
+* Save within a minute even when messages keep coming ([7707fbf](https://github.com/stefgo/ha-log-notifier/commit/7707fbf87b26a1a3c784f7e8fc3cefb8e1763b02))
+* Treat quiet hours with equal start and end as off ([eb811fb](https://github.com/stefgo/ha-log-notifier/commit/eb811fbf3711a71b89d865084a3065e1bd064a52))
+* Understand message timestamps in milliseconds ([d1a3094](https://github.com/stefgo/ha-log-notifier/commit/d1a30940fa3eea861af164d2b81c35cecf7ec8e1))
+
 ## [1.5.0](https://github.com/stefgo/ha-log-notifier/compare/v1.4.2...v1.5.0) (2026-10-10)
 
 ### Channel order on the card
