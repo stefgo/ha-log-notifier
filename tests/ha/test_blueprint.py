@@ -130,3 +130,38 @@ async def test_more_services_than_branches(
     await _send(hass)
 
     assert sorted(service for service, _ in pushes) == sorted(services)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "now", "delivered"),
+    [
+        ("22:00:00", "07:00:00", "23:30:00", False),
+        ("22:00:00", "07:00:00", "06:59:59", False),
+        ("22:00:00", "07:00:00", "12:00:00", True),
+        ("12:00:00", "14:00:00", "13:00:00", False),
+        ("12:00:00", "14:00:00", "14:00:00", True),
+        # The same time twice: no quiet hours, not quiet around the clock.
+        ("00:00:00", "00:00:00", "00:00:00", True),
+        ("00:00:00", "00:00:00", "13:00:00", True),
+    ],
+)
+async def test_quiet_hours(
+    hass: HomeAssistant,
+    automation,
+    add_service,
+    pushes,
+    freezer,
+    start: str,
+    end: str,
+    now: str,
+    delivered: bool,
+) -> None:
+    """Without an exempted level nothing gets through during quiet hours."""
+    await hass.config.async_set_time_zone("UTC")
+    add_service("phone")
+    await automation(["phone"], quiet_levels=[], quiet_start=start, quiet_end=end)
+    freezer.move_to(f"2026-12-26 {now}+00:00")
+
+    await _send(hass)
+
+    assert bool(pushes) is delivered

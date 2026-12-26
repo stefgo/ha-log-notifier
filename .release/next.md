@@ -46,8 +46,10 @@ the time of arrival counts.
 
 - **A broken notify service no longer silences the others.** After a replaced phone or a
   typo in a service name, every device listed after it got nothing.
+- **Quiet hours with the same start and end are off.** Setting both to 00:00 used to mean
+  quiet around the clock, so messages without an exempted level were never pushed.
 
-**The blueprint has to be imported again** to get this — an update through HACS does not
+**The blueprint has to be imported again** to get these fixes — an update through HACS does not
 include it. Open **Settings → Automations & scenes → Blueprints** and choose
 **Re-import blueprint** in the menu of "Log Notifier — Push notification". Existing
 automations keep their settings.

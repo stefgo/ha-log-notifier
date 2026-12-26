@@ -52,7 +52,9 @@ blueprint:
             - TRACE
     quiet_start:
       name: Quiet hours start
-      description: During quiet hours only what is exempted above gets through.
+      description: >
+        During quiet hours only what is exempted above gets through. The same
+        time for start and end means no quiet hours.
       default: "22:00:00"
       selector:
         time:
@@ -83,10 +85,13 @@ variables:
   quiet_end: !input quiet_end
   services: !input notify_services
   level: "{{ trigger.event.data.level }}"
-  # Quiet hours can run across midnight — hence the or-comparison.
+  # Quiet hours can run across midnight — hence the or-comparison. A bare
+  # `false` instead of `{{ false }}` would be a non-empty text, and that is true.
   in_quiet_hours: >
     {% set now_t = now().strftime('%H:%M:%S') %}
-    {% if quiet_start < quiet_end %}
+    {% if quiet_start == quiet_end %}
+      {{ false }}
+    {% elif quiet_start < quiet_end %}
       {{ quiet_start <= now_t < quiet_end }}
     {% else %}
       {{ now_t >= quiet_start or now_t < quiet_end }}
