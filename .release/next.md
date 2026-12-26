@@ -19,3 +19,5 @@ Nothing inside an HTML comment is published.
 - **Changing a channel keeps its messages.** Editing the options or renaming a device
   used to drop all messages and read positions of the last seconds, on every channel,
   and to assign message numbers twice.
+- **Messages sent in several pieces arrive complete.** Over HTTP only the first piece was
+  read: plain text was cut off without an error, JSON was refused with `400`.

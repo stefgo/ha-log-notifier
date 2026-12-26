@@ -24,6 +24,21 @@ def ingest_url(token: str) -> str:
     return f"/api/{DOMAIN}/ingest/{token}"
 
 
+async def _read_body(request: web.Request) -> bytes:
+    """The whole body, but at most one byte more than allowed.
+
+    A single ``read(n)`` returns what has arrived so far, not ``n`` bytes: a
+    body sent in several pieces would be cut off after the first one.
+    """
+    body = bytearray()
+    while len(body) <= MAX_BODY_BYTES:
+        chunk = await request.content.read(MAX_BODY_BYTES + 1 - len(body))
+        if not chunk:
+            break
+        body += chunk
+    return bytes(body)
+
+
 class LogNotifierIngestView(HomeAssistantView):
     """Accepts messages from foreign services.
 
@@ -81,7 +96,7 @@ class LogNotifierIngestView(HomeAssistantView):
             and request.content_length > MAX_BODY_BYTES
         ):
             return self.json_message("Message too large", 413)
-        raw = await request.content.read(MAX_BODY_BYTES + 1)
+        raw = await _read_body(request)
         if len(raw) > MAX_BODY_BYTES:
             return self.json_message("Message too large", 413)
 

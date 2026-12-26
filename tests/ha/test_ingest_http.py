@@ -6,6 +6,9 @@ only the happy path but what happens with a wrong, disabled or missing one.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+
 import pytest
 from homeassistant.core import HomeAssistant
 
@@ -247,3 +250,49 @@ async def test_default_level_is_info(
     await client.post(URL, json={"content": "just so you know"})
 
     assert setup_entry.runtime_data.store.messages("backups")[0].level == LEVEL_INFO
+
+
+async def _in_pieces(*pieces: bytes) -> AsyncIterator[bytes]:
+    """A body whose pieces arrive one after the other."""
+    for piece in pieces:
+        yield piece
+        await asyncio.sleep(0.05)
+
+
+@pytest.mark.parametrize(
+    ("content_type", "pieces"),
+    [
+        ("text/plain", (b"first ", b"second")),
+        ("application/json", (b'{"content": "first ', b'second"}')),
+    ],
+)
+async def test_body_in_pieces_is_read_completely(
+    hass: HomeAssistant,
+    setup_entry,
+    hass_client_no_auth,
+    content_type: str,
+    pieces: tuple[bytes, ...],
+) -> None:
+    """The network decides how a body is split, not the sender."""
+    client = await hass_client_no_auth()
+
+    response = await client.post(
+        URL, data=_in_pieces(*pieces), headers={"Content-Type": content_type}
+    )
+
+    assert response.status == 202
+    messages = setup_entry.runtime_data.store.messages("backups")
+    assert [message.content for message in messages] == ["first second"]
+
+
+async def test_body_in_pieces_is_still_limited(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth
+) -> None:
+    """Without a Content-Length only the reading itself can enforce the limit."""
+    client = await hass_client_no_auth()
+    half = b"x" * (MAX_BODY_BYTES // 2 + 1)
+
+    response = await client.post(URL, data=_in_pieces(half, half))
+
+    assert response.status == 413
+    assert setup_entry.runtime_data.store.messages("backups") == []
