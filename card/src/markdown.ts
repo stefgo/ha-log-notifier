@@ -36,12 +36,19 @@ const LINK = /^\[([^\]]*)\]\(([^\s)]+)\)/;
 /** Only these schemes get linked — no javascript:, no data:. */
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
 
+/**
+ * How deep quotes and inline formatting may nest, each on its own. Every level
+ * is a recursion here and in lit, and a few thousand of them overflow the
+ * stack: the whole channel then fails to render, not just the one message.
+ */
+export const MAX_DEPTH = 10;
+
 export function parseMarkdown(text: string): Block[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   return parseBlocks(lines);
 }
 
-function parseBlocks(lines: string[]): Block[] {
+function parseBlocks(lines: string[], depth = 0): Block[] {
   const blocks: Block[] = [];
   let index = 0;
 
@@ -93,7 +100,8 @@ function parseBlocks(lines: string[]): Block[] {
       continue;
     }
 
-    if (QUOTE.test(line)) {
+    // Too deep, it falls through and stays text, including its markers.
+    if (depth < MAX_DEPTH && QUOTE.test(line)) {
       flushParagraph(paragraph);
       const quoted: string[] = [];
       while (index < lines.length) {
@@ -102,7 +110,7 @@ function parseBlocks(lines: string[]): Block[] {
         quoted.push(match[1]);
         index += 1;
       }
-      blocks.push({ type: "quote", children: parseBlocks(quoted) });
+      blocks.push({ type: "quote", children: parseBlocks(quoted, depth + 1) });
       continue;
     }
 
@@ -146,7 +154,9 @@ const DELIMITERS: Delimiter[] = [
   { marker: "_", type: "italic" },
 ];
 
-export function parseInline(text: string): Inline[] {
+export function parseInline(text: string, depth = 0): Inline[] {
+  if (depth >= MAX_DEPTH) return text ? [{ type: "text", value: text }] : [];
+
   const nodes: Inline[] = [];
   let buffer = "";
   let index = 0;
@@ -185,7 +195,7 @@ export function parseInline(text: string): Inline[] {
         nodes.push({
           type: "link",
           href: match[2],
-          children: parseInline(match[1]),
+          children: parseInline(match[1], depth + 1),
         });
         index += match[0].length;
         continue;
@@ -214,7 +224,7 @@ export function parseInline(text: string): Inline[] {
         flush();
         nodes.push({
           type: delimiter.type,
-          children: parseInline(text.slice(start, end)),
+          children: parseInline(text.slice(start, end), depth + 1),
         });
         index = end + delimiter.marker.length;
         continue;

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { Inline, parseInline, parseMarkdown, toPlainText } from "../src/markdown";
+import {
+  Block,
+  Inline,
+  MAX_DEPTH,
+  parseInline,
+  parseMarkdown,
+  toPlainText,
+} from "../src/markdown";
 
 /** Turn the tree back into text — shorter than any structural assertion. */
 const flatten = (nodes: Inline[]): string =>
@@ -114,5 +121,39 @@ describe("preview text", () => {
       "Backup failed",
     );
     expect(toPlainText("[HA](https://ha.io) is online")).toBe("HA is online");
+  });
+});
+
+describe("nesting", () => {
+  /** Levels of nodes with children, and the text at the bottom. */
+  const descend = (node: Block | Inline): [number, string] => {
+    if ("children" in node && node.children.length) {
+      const [depth, text] = descend(node.children[0]);
+      return [depth + 1, text];
+    }
+    return [0, "value" in node ? node.value : ""];
+  };
+
+  it.each([">", "> ", "*", "_", "~", "|"])(
+    "stops at the limit for a line of %j and keeps the rest as text",
+    (marker) => {
+      const line = marker.repeat(8000 / marker.length);
+      const [block] = parseMarkdown(line);
+      const [depth, text] = descend(block);
+      // Inline formatting sits in a paragraph, and so does the quoted text.
+      expect(depth).toBe(MAX_DEPTH + 1);
+      expect(text.length).toBeGreaterThan(7900);
+      expect(line).toContain(text);
+    },
+  );
+
+  it("keeps every level up to the limit", () => {
+    expect(descend(parseMarkdown(`${">".repeat(MAX_DEPTH)} deep`)[0])).toEqual([
+      MAX_DEPTH + 1,
+      "deep",
+    ]);
+    expect(flatten(parseInline("**a __b ~~c ||d *e*||~~__**"))).toBe(
+      "<bold>a <underline>b <strike>c <spoiler>d <italic>e</italic></spoiler></strike></underline></bold>",
+    );
   });
 });

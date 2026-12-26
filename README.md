@@ -790,6 +790,9 @@ They apply to HTTP, MQTT and `lognotifier.send` alike, except where noted.
 
 None of these refuses a message: what fits is kept, the rest is dropped.
 
+The card nests quotes and inline formatting up to 10 levels deep; anything
+deeper stays plain text, including its markers.
+
 ### Throughput
 
 60 messages per minute per channel, with bursts of up to 20 at once — a token

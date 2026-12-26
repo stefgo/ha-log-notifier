@@ -35,3 +35,9 @@ Nothing inside an HTML comment is published.
 - **This includes broken JSON:** without the header it now shows up in the channel as it
   is, with the level from the URL or `INFO`, instead of being refused with `400`. Set the
   header to have it refused.
+
+### One message can no longer hide the others
+
+- **The card limits nesting to 10 levels.** A line of some thousand `>`, `*` or `_` kept
+  the card from showing the other messages of the channel, even after a reload. What is
+  nested deeper now stays plain text.
