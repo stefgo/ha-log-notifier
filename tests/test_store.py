@@ -28,6 +28,12 @@ class FakeStore:
     def async_delay_save(self, data_func, delay=0):
         self.saved = data_func()
 
+    async def async_save(self, data):
+        self.saved = data
+
+    async def async_remove(self):
+        self.saved = None
+
 
 def make_channel(**kwargs):
     defaults = dict(
@@ -637,3 +643,13 @@ def test_stored_read_position_is_repaired():
     assert store.last_read_id("backups") == 4
     add(store, "ERROR")
     assert store.unread_count(store.channel("backups")) == 1
+
+
+def test_removed_store_never_writes_again():
+    store, fake = make_store()
+    add(store, "ERROR")
+    asyncio.run(store.async_remove())
+    assert fake.saved is None
+    add(store, "ERROR")
+    store.clear("backups")
+    assert fake.saved is None

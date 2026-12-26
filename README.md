@@ -83,6 +83,17 @@ becomes the channel name and applies to entities and card alike. The channel ID
 (and with it entity IDs, ingest URL and `channel_id` in services and
 automations) stays unchanged.
 
+### Removing
+
+Delete the integration under **Settings → Devices & services → Log Notifier**
+first and only then in HACS. This deletes all channels with their ingest URLs
+and all messages, including the file `.storage/lognotifier.messages`. In the
+other order the code that deletes the file is already gone after a restart.
+
+Automations made from the blueprint stay, and so do the messages inside older
+Home Assistant backups. Up to version 1.5.1 the file was left behind; if the
+integration is no longer installed, it can be deleted by hand.
+
 ## Sending messages
 
 ```bash

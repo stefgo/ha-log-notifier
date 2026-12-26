@@ -103,6 +103,18 @@ async def async_unload_entry(
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
+async def async_remove_entry(
+    hass: HomeAssistant, entry: LogNotifierConfigEntry
+) -> None:
+    """Delete the messages together with the integration."""
+    # Out of hass.data as well: a new entry has to start with a store that
+    # writes again.
+    store: MessageStore | None = hass.data.pop(DATA_STORE, None)
+    if store is None:  # the entry was disabled or could not be set up
+        store = MessageStore(Store(hass, STORAGE_VERSION, STORAGE_KEY))
+    await store.async_remove()
+
+
 async def _async_update_listener(
     hass: HomeAssistant, entry: LogNotifierConfigEntry
 ) -> None:

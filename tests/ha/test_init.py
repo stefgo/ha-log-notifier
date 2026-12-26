@@ -7,7 +7,8 @@ import threading
 import time
 from unittest.mock import patch
 
-from homeassistant.config_entries import ConfigEntryState
+import pytest
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import WriteError
@@ -53,6 +54,22 @@ def _publish_old(entry, content: str = "old", channel: str = "backups") -> None:
         runtime.store.channel(channel),
         ParsedMessage(level="ERROR", content=content, ts=time.time() - 40 * 86400),
     )
+
+
+async def _start_request(client, runtime):
+    """A message the view has accepted, with its body still missing."""
+    # By hand: the client sends its headers only together with the first data.
+    reader, writer = await asyncio.open_connection(client.host, client.port)
+    writer.write(
+        f"POST /api/{DOMAIN}/ingest/{BACKUP_TOKEN} HTTP/1.1\r\n"
+        "Host: test\r\nConnection: close\r\n"
+        "Content-Type: text/plain\r\nContent-Length: 4\r\n\r\n".encode()
+    )
+    # The rate limiter has seen the request, so the view now waits for the body.
+    async with asyncio.timeout(5):
+        while not runtime.rate_limiter.state():
+            await asyncio.sleep(0.01)
+    return reader, writer
 
 
 def _contents(entry, channel: str = "backups") -> list[str]:
@@ -176,17 +193,7 @@ async def test_message_in_flight_survives_the_reload(
     """A request accepted before the reload is confirmed after it."""
     client = await hass_client_no_auth()
     old = setup_entry.runtime_data
-    # By hand: the client sends its headers only together with the first data.
-    reader, writer = await asyncio.open_connection(client.host, client.port)
-    writer.write(
-        f"POST /api/{DOMAIN}/ingest/{BACKUP_TOKEN} HTTP/1.1\r\n"
-        "Host: test\r\nConnection: close\r\n"
-        "Content-Type: text/plain\r\nContent-Length: 4\r\n\r\n".encode()
-    )
-    # The rate limiter has seen the request, so the view now waits for the body.
-    async with asyncio.timeout(5):
-        while not old.rate_limiter.state():
-            await asyncio.sleep(0.01)
+    reader, writer = await _start_request(client, old)
     await _change_channels(hass, setup_entry, RENAMED)
     assert setup_entry.runtime_data is not old
 
@@ -287,3 +294,91 @@ async def test_reload_purges_as_well(hass: HomeAssistant, setup_entry) -> None:
 
     assert _contents(setup_entry) == []
     assert hass.states.get("sensor.lognotifier_backups_unread").state == "0"
+
+
+@pytest.fixture
+def quick_save(monkeypatch):
+    """Write almost at once; returns a wait that is long enough for it."""
+    monkeypatch.setattr("custom_components.lognotifier.store.STORAGE_SAVE_DELAY", 0.05)
+    return lambda: asyncio.sleep(0.25)
+
+
+async def test_removing_deletes_the_messages(
+    hass: HomeAssistant, hass_storage, quick_save, setup_entry
+) -> None:
+    """The file goes, and an unsaved message does not bring it back."""
+    await _send(hass, "saved")
+    await quick_save()
+    assert STORAGE_KEY in hass_storage
+    await _send(hass, "not saved yet")
+
+    await hass.config_entries.async_remove(setup_entry.entry_id)
+    assert STORAGE_KEY not in hass_storage
+    await quick_save()
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_message_in_flight_does_not_restore_the_file(
+    hass: HomeAssistant, hass_storage, quick_save, setup_entry, hass_client_no_auth
+) -> None:
+    """The view still holds the old store when the body arrives."""
+    client = await hass_client_no_auth()
+    reader, writer = await _start_request(client, setup_entry.runtime_data)
+    await hass.config_entries.async_remove(setup_entry.entry_id)
+
+    writer.write(b"slow")
+    assert b"HTTP/1.1" in await reader.readline()
+    writer.close()
+    await quick_save()
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_removing_a_disabled_entry_deletes_the_messages(
+    hass: HomeAssistant, hass_storage
+) -> None:
+    """Without a setup there is no store in memory, only the file."""
+    hass_storage[STORAGE_KEY] = {"version": 1, "data": {"next_id": 1, "channels": {}}}
+    entry = MockConfigEntry(domain=DOMAIN, disabled_by=ConfigEntryDisabler.USER)
+    entry.add_to_hass(hass)
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_removing_waits_for_a_running_write(
+    hass: HomeAssistant, hass_storage, setup_entry
+) -> None:
+    """Otherwise the write would put the file back after it was deleted."""
+    store = setup_entry.runtime_data.store._store
+    write, started, go_on = store._async_write_data, asyncio.Event(), asyncio.Event()
+
+    async def slow_write(data) -> None:
+        started.set()
+        await go_on.wait()
+        await write(data)
+
+    with patch.object(store, "_async_write_data", slow_write):
+        saving = hass.async_create_task(store.async_save({"channels": {}}))
+        await started.wait()
+        removing = hass.async_create_task(
+            hass.config_entries.async_remove(setup_entry.entry_id)
+        )
+        await asyncio.sleep(0.05)
+        go_on.set()
+        await asyncio.gather(saving, removing)
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_new_entry_saves_again(
+    hass: HomeAssistant, hass_storage, quick_save, setup_entry
+) -> None:
+    """The removed store stays silent, the one of a new entry must not."""
+    await hass.config_entries.async_remove(setup_entry.entry_id)
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_CHANNELS: TWO_CHANNELS})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    await _send(hass, "new")
+    await quick_save()
+    saved = hass_storage[STORAGE_KEY]["data"]["channels"]["backups"]["messages"]
+    assert [message["content"] for message in saved] == ["new"]

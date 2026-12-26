@@ -2,8 +2,8 @@
 
 Deliberately without Home Assistant imports so the logic stays testable on its
 own. Persistence goes through a store object passed in from outside (in
-production ``homeassistant.helpers.storage.Store``), of which only
-``async_load`` and ``async_delay_save`` are required.
+production ``homeassistant.helpers.storage.Store``), of which only the methods
+in ``StoreProtocol`` are required.
 """
 
 from __future__ import annotations
@@ -40,6 +40,10 @@ class StoreProtocol(Protocol):
 
     def async_delay_save(self, data_func: Any, delay: float = 0) -> None: ...
 
+    async def async_save(self, data: Any) -> None: ...
+
+    async def async_remove(self) -> None: ...
+
 
 class ChannelBuffer:
     """The messages of one channel together with its read position."""
@@ -65,6 +69,7 @@ class MessageStore:
         self._next_id: int = 1
         #: When the oldest change that is not written yet happened (monotonic).
         self._unsaved_since: float | None = None
+        self._removed = False
 
     # --- Loading and saving -----------------------------------------------
 
@@ -86,6 +91,19 @@ class MessageStore:
                 int(raw.get("last_read_id", 0)), self._next_id - 1
             )
             self._buffers[channel_id] = buffer
+
+    async def async_remove(self) -> None:
+        """Delete all messages including the file, for good.
+
+        A request still in flight may add a message to this store afterwards;
+        it must not bring the file back.
+        """
+        self._removed = True
+        self._buffers.clear()
+        # Saving waits for a write that is already running, removing does not:
+        # that write would put the file back right after it was deleted.
+        await self._store.async_save(self._data())
+        await self._store.async_remove()
 
     def _data(self) -> dict[str, Any]:
         """Serialization for the storage write.
@@ -112,6 +130,8 @@ class MessageStore:
         forever. The delay therefore shrinks as the oldest unwritten change
         approaches ``STORAGE_MAX_SAVE_DELAY``.
         """
+        if self._removed:
+            return
         now = time.monotonic()
         # Through a local variable: older Home Assistant versions call _data
         # in a worker thread, which may reset the attribute in between.
