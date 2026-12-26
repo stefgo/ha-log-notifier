@@ -128,7 +128,8 @@ carries; a random hex has no place in an ID people type into automations.
 `LogNotifierIngestView` sets `requires_auth = False`. The token in the URL path
 identifies and authorizes exactly one channel, Discord-webhook style; a leaked
 token costs that channel only. Token matching uses `hmac.compare_digest`, and
-tokens never appear in logs or diagnostics.
+tokens never appear in logs or diagnostics. Neither does message text in the
+diagnostics: `runtime._describe` picks the harmless fields one by one.
 
 ### MQTT is a second transport, and optional
 

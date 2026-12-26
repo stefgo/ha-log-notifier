@@ -26,6 +26,28 @@ from .store import MessageStore
 _LOGGER = logging.getLogger(__name__)
 
 
+def _describe(message: Message | None) -> dict[str, Any] | None:
+    """What a bug report needs to know about a message, without its text.
+
+    Diagnostics end up in public issues, and log messages carry host names,
+    addresses and credentials. The fields are picked one by one, so a field
+    added to ``Message`` later does not slip in.
+    """
+    if message is None:
+        return None
+    return {
+        "id": message.id,
+        "ts": message.ts,
+        "level": message.level,
+        "format": message.format,
+        "content_length": len(message.content),
+        "has_title": message.title is not None,
+        "has_source": message.source is not None,
+        "tag_count": len(message.tags),
+        "block_types": [block["type"] for block in message.blocks],
+    }
+
+
 class LogNotifierRuntime:
     """Everything that ingest, entities and frontend need in common."""
 
@@ -157,11 +179,15 @@ class LogNotifierRuntime:
     # --- Diagnostics --------------------------------------------------------
 
     def diagnostics(self) -> dict[str, Any]:
-        """State without secrets."""
+        """State without secrets: no tokens and no text from messages."""
         return {
             "domain": DOMAIN,
             "channels": [
-                self.store.summary(channel) for channel in self.store.channels
+                {
+                    **self.store.summary(channel),
+                    "last_message": _describe(self.store.last_message(channel.id)),
+                }
+                for channel in self.store.channels
             ],
             "rate_limit": self.rate_limiter.state(),
             "mqtt": {

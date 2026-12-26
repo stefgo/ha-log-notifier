@@ -54,3 +54,9 @@ the time of arrival counts.
 include it. Open **Settings → Automations & scenes → Blueprints** and choose
 **Re-import blueprint** in the menu of "Log Notifier — Push notification". Existing
 automations keep their settings.
+
+### Diagnostics without message text
+
+The diagnostics file contained the last message of every channel in full. Now it only says
+how that message was built. If you have attached such a file from an earlier version to a
+public issue, check it for passwords and addresses.

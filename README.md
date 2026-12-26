@@ -710,8 +710,10 @@ backwards — two clients acknowledging in different orders cannot inflate the
 badge again.
 
 The config entry's diagnostics (Settings → Devices & services → Log Notifier →
-Download) contain channel states, counters and the state of the throttle — the
-ingest tokens deliberately not.
+Download) contain channel states, counters and the state of the throttle. Ingest
+tokens and the text of messages are deliberately left out: of the last message
+only its number, time, level and structure appear. Channel names and MQTT topics
+are included, so have a look before attaching the file to a public issue.
 
 ## Limits
 
@@ -792,7 +794,7 @@ editing, rotating a token, deleting a channel), the ingest HTTP view including
 wrong tokens, disabled channels, oversized bodies and the rate limit, the MQTT
 ingest against a mocked broker, the three
 services, the five WebSocket commands including the live subscription, and the
-diagnostics — which are checked to contain no channel token anywhere.
+diagnostics — which are checked to contain no channel token and no message text.
 
 The card tests cover the markdown parser, that is, the place where foreign text
 meets our own interpretation.
