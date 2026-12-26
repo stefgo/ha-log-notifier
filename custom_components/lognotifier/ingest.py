@@ -22,7 +22,7 @@ from .const import (
     TABLE_ALIGNS,
     VALUE_FORMATS,
 )
-from .models import Block, Columns, Rows, clamp_blocks, normalize_level
+from .models import Block, Columns, Rows, clamp_blocks, normalize_level, unix_seconds
 
 
 @dataclass
@@ -294,26 +294,30 @@ def _block_text(value: Any) -> str:
 def parse_timestamp(value: Any) -> float:
     """Turn a Unix time or an ISO 8601 string into a Unix time.
 
-    Numbers and numeric strings are taken as Unix seconds. Anything else must
-    be ISO 8601 (``2026-09-28T14:03:00+02:00``, ``…Z``); without an offset the
-    value is read as UTC — the sender's local zone is unknown here.
+    Numbers and numeric strings are taken as a Unix time, in seconds or a finer
+    unit (see ``unix_seconds``). Anything else must be ISO 8601
+    (``2026-09-28T14:03:00+02:00``, ``…Z``); without an offset the value is read
+    as UTC — the sender's local zone is unknown here.
     """
-    if isinstance(value, int | float) and not isinstance(value, bool):
-        return float(value)
+    number = value
     if isinstance(value, str):
         text = value.strip()
         try:
-            return float(text)
+            number = float(text)
         except ValueError:
-            pass
+            try:
+                parsed = datetime.fromisoformat(text)
+            except ValueError:
+                pass
+            else:
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=UTC)
+                return parsed.timestamp()
+    if isinstance(number, int | float) and not isinstance(number, bool):
         try:
-            parsed = datetime.fromisoformat(text)
-        except ValueError:
-            pass
-        else:
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=UTC)
-            return parsed.timestamp()
+            return unix_seconds(number)
+        except ValueError as err:
+            raise PayloadError("Field 'timestamp' is not a usable number") from err
     raise PayloadError("Field 'timestamp' is neither a Unix time nor an ISO 8601 date")
 
 

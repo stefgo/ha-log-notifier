@@ -604,3 +604,8 @@ def test_the_wait_starts_over_with_every_write(monkeypatch):
     fake.write()
     add(store, "INFO")
     assert fake.delay == const.STORAGE_SAVE_DELAY
+
+
+def test_stored_milliseconds_are_repaired():
+    data = {"id": 1, "ts": 1700000000000.0, "content": "x"}
+    assert models.Message.from_dict(data).ts == 1700000000

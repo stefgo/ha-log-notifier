@@ -552,3 +552,24 @@ def test_channel_topic_round_trips_through_the_options():
     assert channel.to_dict()["mqtt_topic"] == "logs/a"
     # Channels from before MQTT have no key, and none is invented for them.
     assert "mqtt_topic" not in models.Channel.from_dict("b", {}).to_dict()
+
+
+@pytest.mark.parametrize("factor", [1, 10**3, 10**6, 10**9])
+@pytest.mark.parametrize("convert", [int, str])
+def test_timestamp_accepts_finer_units(factor, convert):
+    # Date.now() in JavaScript counts milliseconds.
+    value = convert(1700000000 * factor)
+    assert ingest.parse_payload({"content": "a", "timestamp": value}).ts == 1700000000
+
+
+def test_timestamp_keeps_the_last_date_there_is():
+    ts = ingest.parse_timestamp("9999-12-31T23:59:59Z")
+    assert models.unix_seconds(ts) == ts == models.MAX_UNIX_SECONDS - 1
+
+
+@pytest.mark.parametrize(
+    "value", [float("nan"), float("inf"), float("-inf"), "nan", "1e400", 10**400]
+)
+def test_timestamp_rejects_unusable_numbers(value):
+    with pytest.raises(ingest.PayloadError):
+        ingest.parse_payload({"content": "a", "timestamp": value})

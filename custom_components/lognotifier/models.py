@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import secrets
 import unicodedata
 from dataclasses import dataclass, field
@@ -63,6 +64,10 @@ Columns = list[dict[str, str]]
 Block = dict[str, Any]
 
 TOKEN_BYTES = 24
+
+#: The first second of the year 10000. No date can be written that late, so a
+#: larger number does not count seconds.
+MAX_UNIX_SECONDS = 253_402_300_800
 
 
 def new_token() -> str:
@@ -227,6 +232,25 @@ def normalize_topic_filter(value: Any) -> str | None:
         if "+" in level and level != "+":
             return None
     return topic
+
+
+def unix_seconds(value: Any) -> float:
+    """A Unix time in seconds, whatever unit it was sent in.
+
+    ``Date.now()`` and many loggers count milliseconds, some micro- or
+    nanoseconds. Read as seconds that is a date thousands of years ahead, and
+    the message would never age. Raises ``ValueError`` for what is not a
+    usable number.
+    """
+    try:
+        seconds = float(value)
+    except OverflowError as err:
+        raise ValueError("Number is too large") from err
+    if not math.isfinite(seconds):
+        raise ValueError("Number is not finite")
+    while seconds >= MAX_UNIX_SECONDS:
+        seconds /= 1000
+    return seconds
 
 
 def clean_text(text: str) -> str:
@@ -450,7 +474,7 @@ class Message:
         content = str(data.get("content") or "")
         return cls(
             id=int(data["id"]),
-            ts=float(data["ts"]),
+            ts=unix_seconds(data["ts"]),
             level=str(data.get("level") or LEVEL_INFO),
             content=content,
             title=data.get("title"),

@@ -32,6 +32,10 @@ every six hours, and the counters and cards follow at once. Until now a single m
 dated in the future kept everything after it from being removed, and a counter could go on
 showing messages that no longer existed.
 
+A `timestamp` in milliseconds, such as `Date.now()` in JavaScript, is now understood —
+also in messages that are already stored. So far it was read as seconds and gave a date
+thousands of years ahead. A `timestamp` that is not a usable number is refused with `400`.
+
 **Before you upgrade:** the first start removes everything that is older than the limit of
 its channel, unread messages included. The default is 30 days; raise the limit in the
 channel's settings first if you want to keep more. A device without a working clock that
