@@ -8,6 +8,7 @@ therefore the card's entire interface.
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import flush_store
 
 from custom_components.lognotifier.const import (
     ATTR_CHANNEL_ID,
@@ -16,8 +17,11 @@ from custom_components.lognotifier.const import (
     DOMAIN,
     LEVEL_ERROR,
     LEVEL_INFO,
+    STORAGE_KEY,
 )
 from custom_components.lognotifier.services import SERVICE_SEND
+
+from .conftest import BACKUP_TOKEN
 
 
 async def _send(hass: HomeAssistant, channel: str = "backups", **data) -> None:
@@ -200,3 +204,26 @@ async def test_subscribe_reports_changed_channels(
     assert event["event"]["event"] == "channels"
     names = [channel["name"] for channel in event["event"]["channels"]]
     assert "Backups (renamed)" in names
+
+
+async def test_half_an_emoji_harms_neither_storage_nor_card(
+    hass: HomeAssistant, hass_storage, runtime, hass_client_no_auth, hass_ws_client
+) -> None:
+    """A lone surrogate in one message used to stop every channel from saving."""
+    client = await hass_client_no_auth()
+    response = await client.post(
+        f"/api/{DOMAIN}/ingest/{BACKUP_TOKEN}",
+        data='{"content": "cut \\ud83c"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status == 202
+    await _send(hass, "services")
+    await flush_store(runtime.store._store)
+
+    channels = hass_storage[STORAGE_KEY]["data"]["channels"]
+    assert channels["backups"]["messages"][0]["content"] == "cut \ufffd"
+    assert channels["services"]["messages"][0]["content"] == "hello"
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": f"{DOMAIN}/channels"})
+    assert (await ws.receive_json())["success"]

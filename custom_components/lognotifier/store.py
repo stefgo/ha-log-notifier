@@ -21,7 +21,15 @@ from .const import (
     MAX_TITLE_CHARS,
     STORAGE_SAVE_DELAY,
 )
-from .models import Block, Channel, Message, clamp_blocks, severity
+from .models import (
+    Block,
+    Channel,
+    Message,
+    clamp_blocks,
+    clean_blocks,
+    clean_text,
+    severity,
+)
 
 
 class StoreProtocol(Protocol):
@@ -151,18 +159,26 @@ class MessageStore:
         ts: float | None = None,
         blocks: list[Block] | None = None,
     ) -> Message:
-        """Store a message and return it with its assigned ID."""
-        content = content[:MAX_CONTENT_CHARS]
+        """Store a message and return it with its assigned ID.
+
+        Every transport ends up here, so this is where text that could not be
+        saved is repaired.
+        """
+        content = clean_text(content)[:MAX_CONTENT_CHARS]
         message = Message(
             id=self._next_id,
             ts=ts if ts is not None else time.time(),
             level=level,
             content=content,
-            title=title[:MAX_TITLE_CHARS] if title else None,
-            source=source[:MAX_SOURCE_CHARS] if source else None,
-            tags=[str(tag)[:MAX_TAG_CHARS] for tag in (tags or [])][:MAX_TAGS],
+            title=clean_text(title)[:MAX_TITLE_CHARS] if title else None,
+            source=clean_text(source)[:MAX_SOURCE_CHARS] if source else None,
+            tags=[clean_text(str(tag))[:MAX_TAG_CHARS] for tag in (tags or [])][
+                :MAX_TAGS
+            ],
             format=fmt,
-            blocks=clamp_blocks(blocks or [], MAX_CONTENT_CHARS - len(content)),
+            blocks=clamp_blocks(
+                clean_blocks(blocks or []), MAX_CONTENT_CHARS - len(content)
+            ),
         )
         self._next_id += 1
         self._buffer(channel_id).messages.append(message)

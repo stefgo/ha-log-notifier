@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 
 from conftest import PACKAGE
 
@@ -475,3 +476,45 @@ def test_stored_field_spans_are_repaired_leniently():
             "rows": [[field, field, {**field, "span": const.MAX_GRID_COLUMNS - 2}]],
         }
     ]
+
+
+def test_half_an_emoji_does_not_block_saving():
+    # Python accepts a lone surrogate, the storage cannot encode it: one such
+    # message would keep every channel from being written.
+    store, fake = make_store()
+    half = "\ud83c"
+    message = store.add(
+        "backups",
+        level="INFO",
+        content=f"content{half}",
+        title=f"title{half}",
+        source=f"source{half}",
+        tags=[f"tag{half}"],
+        fmt=const.FORMAT_MARKDOWN,
+        blocks=[
+            {"type": "text", "text": f"text{half}"},
+            {
+                "type": "fields",
+                "rows": [[{"label": f"label{half}", "value": f"value{half}"}]],
+            },
+            {
+                "type": "table",
+                "columns": [{"label": f"column{half}"}],
+                "rows": [[f"cell{half}"]],
+            },
+        ],
+    )
+    assert message.content == "content\ufffd"
+    assert message.title == "title\ufffd"
+    assert message.source == "source\ufffd"
+    assert message.tags == ["tag\ufffd"]
+    assert message.blocks[2]["rows"] == [["cell\ufffd"]]
+    json.dumps(fake.saved, ensure_ascii=False).encode("utf-8")
+
+
+def test_clean_text_keeps_whole_characters():
+    assert models.clean_text("🎉 äöü") == "🎉 äöü"
+    # Two halves that belong together are the character they stand for.
+    assert models.clean_text("\ud83c\udf89") == "🎉"
+    # What surrogateescape leaves of a byte that was not UTF-8.
+    assert models.clean_text("a\udcffb") == "a\ufffdb"

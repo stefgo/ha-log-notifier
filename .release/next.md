@@ -9,3 +9,10 @@ dev keeps the text; the stable release from main empties this file again.
 
 Nothing inside an HTML comment is published.
 -->
+
+### Messages are no longer lost
+
+- **Half an emoji no longer blocks saving.** A message with a character cut in half — a
+  script that shortens its text can produce one — used to keep *all* channels from being
+  saved, so everything since then was gone after a restart. The broken half is now shown
+  as `�`.

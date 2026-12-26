@@ -229,6 +229,33 @@ def normalize_topic_filter(value: Any) -> str | None:
     return topic
 
 
+def clean_text(text: str) -> str:
+    """Replace lone surrogates, which cannot be written as UTF-8.
+
+    JSON may carry half of an emoji (``"\\ud83c"``) — a sender that cuts its
+    text by UTF-16 units produces exactly that. Python accepts it, but neither
+    the storage nor the WebSocket can encode it, and one such message would
+    keep every channel from being saved. Two halves that belong together
+    become the character they stand for.
+    """
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return text
+
+
+def clean_blocks(value: Any) -> Any:
+    """``clean_text`` for every text inside a block list."""
+    if isinstance(value, str):
+        return clean_text(value)
+    if isinstance(value, list):
+        return [clean_blocks(item) for item in value]
+    if isinstance(value, dict):
+        return {key: clean_blocks(item) for key, item in value.items()}
+    return value
+
+
 def clamp_blocks(blocks: Any, text_budget: int = MAX_CONTENT_CHARS) -> list[Block]:
     """Bring a block list into shape and within its limits.
 
