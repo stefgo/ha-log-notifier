@@ -41,3 +41,13 @@ its channel, unread messages included. The default is 30 days; raise the limit i
 channel's settings first if you want to keep more. A device without a working clock that
 sends a `timestamp` from 1970 loses its messages the same way — leave the field out and
 the time of arrival counts.
+
+### Push notifications
+
+- **A broken notify service no longer silences the others.** After a replaced phone or a
+  typo in a service name, every device listed after it got nothing.
+
+**The blueprint has to be imported again** to get this — an update through HACS does not
+include it. Open **Settings → Automations & scenes → Blueprints** and choose
+**Re-import blueprint** in the menu of "Log Notifier — Push notification". Existing
+automations keep their settings.
