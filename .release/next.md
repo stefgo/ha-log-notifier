@@ -60,3 +60,9 @@ automations keep their settings.
 The diagnostics file contained the last message of every channel in full. Now it only says
 how that message was built. If you have attached such a file from an earlier version to a
 public issue, check it for passwords and addresses.
+
+### If you copied the automation from the README
+
+The example that pushes as soon as an `ERROR` is unread never fired, and the README named
+entities that new installations do not have. Both are corrected; take the example again
+from the section "Entities across all channels". The push blueprint is not affected.

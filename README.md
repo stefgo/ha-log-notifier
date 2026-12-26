@@ -312,9 +312,13 @@ the language Home Assistant is set to:
 
 | Entity | Purpose |
 | --- | --- |
-| `sensor.<channel>_unread` | The number for the badge, with a per-level breakdown as an attribute |
-| `sensor.<channel>_highest_unread_level` | `ERROR`/`WARNING`/… — colors badges, works as a condition |
-| `binary_sensor.<channel>_unread_messages` | Yes/no for automations |
+| `sensor.lognotifier_<channel_id>_unread` | The number for the badge, with a per-level breakdown as an attribute |
+| `sensor.lognotifier_<channel_id>_highest_unread_level` | `ERROR`/`WARNING`/… — colors badges, works as a condition |
+| `binary_sensor.lognotifier_<channel_id>_has_unread` | Yes/no for automations |
+
+Entities created by version 1.0.1 or earlier, and any you renamed yourself, keep
+their entity ID. **Settings → Devices & services → Entities** shows the one that
+applies.
 
 Which levels count towards the badge is configured per channel in the options
 ("Levels counted by the badge") — a selection, not a threshold: `WARNING` does
@@ -345,9 +349,9 @@ once re-enabled.
 
 | Entity | Purpose |
 | --- | --- |
-| `sensor.log_notifier_unread_total` | Sum of all channel badges |
-| `sensor.log_notifier_highest_unread_level_total` | Highest unread level overall |
-| `binary_sensor.log_notifier_unread_messages_total` | Yes/no overall |
+| `sensor.lognotifier_totals_unread` | Sum of all channel badges |
+| `sensor.lognotifier_totals_highest_unread_level` | Highest unread level overall |
+| `binary_sensor.lognotifier_totals_has_unread` | Yes/no overall |
 
 Attributes of the total counter:
 
@@ -364,21 +368,25 @@ This makes the backlog available in one place — as a badge in the sidebar (see
 below) or as a single push automation instead of one per channel:
 
 ```yaml
-trigger:
-  - platform: numeric_state
-    entity_id: sensor.log_notifier_unread_total
-    above: 0
-condition:
-  - condition: state
-    entity_id: sensor.log_notifier_highest_unread_level_total
-    state: "ERROR"
-action:
-  - service: notify.mobile_app_phone
+triggers:
+  - trigger: state
+    entity_id: sensor.lognotifier_totals_highest_unread_level
+    to: "ERROR"
+    # Not when the sensor merely comes back after a restart or a reload.
+    not_from: "unavailable"
+actions:
+  - action: notify.mobile_app_phone
     data:
       message: >-
-        {{ states('sensor.log_notifier_unread_total') }} unread messages
-        in {{ state_attr('sensor.log_notifier_unread_total', 'channels_with_unread') }} channels
+        {{ states('sensor.lognotifier_totals_unread') }} unread messages
+        in {{ state_attr('sensor.lognotifier_totals_unread', 'channels_with_unread') }} channels
 ```
+
+It fires once as soon as an unread `ERROR` is pending, and again only after that
+one was read and another arrives. For a push per message take the blueprint, see
+[Push notifications](#push-notifications). Do not trigger on the counter with
+the level as a condition: the counter is updated first, so the condition still
+sees the previous level.
 
 ## Badge in the sidebar
 
@@ -387,7 +395,7 @@ is fed exclusively by `persistent_notification`. If you still want to see the
 backlog in the sidebar without opening the dashboard, the HACS frontend module
 [custom-sidebar](https://github.com/elchininet/custom-sidebar) gets you there:
 it attaches a badge to arbitrary sidebar entries whose content comes from a
-template — and that is exactly what `sensor.log_notifier_unread_total` is for.
+template — and that is exactly what `sensor.lognotifier_totals_unread` is for.
 
 The integration itself needs nothing for this; the module is installed through
 HACS and registered as a Lovelace resource following its own instructions. In
@@ -400,7 +408,7 @@ order:
   - item: lognotifier          # URL path or title of the dashboard
     notification: |
       [[[
-        const unread = Number(states('sensor.log_notifier_unread_total'));
+        const unread = Number(states('sensor.lognotifier_totals_unread'));
         return unread > 0 ? unread : '';
       ]]]
 ```
@@ -422,12 +430,12 @@ order:
   - item: lognotifier
     notification: |
       [[[
-        const unread = Number(states('sensor.log_notifier_unread_total'));
+        const unread = Number(states('sensor.lognotifier_totals_unread'));
         return unread > 0 ? unread : '';
       ]]]
     notification_color: |
       [[[
-        switch (states('sensor.log_notifier_highest_unread_level_total')) {
+        switch (states('sensor.lognotifier_totals_highest_unread_level')) {
           case 'ERROR':   return 'var(--error-color, #db4437)';
           case 'WARNING': return 'var(--warning-color, #ffa600)';
           case 'INFO':    return 'var(--info-color, #039be5)';
@@ -457,7 +465,7 @@ order:
     notification: |
       [[[
         const errors = state_attr(
-          'sensor.log_notifier_unread_total', 'unread_by_level'
+          'sensor.lognotifier_totals_unread', 'unread_by_level'
         )?.ERROR ?? 0;
         return errors > 0 ? errors : '';
       ]]]
