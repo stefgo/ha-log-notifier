@@ -648,8 +648,8 @@ Configurable are channels, levels, notify services, quiet hours and the target
 when tapped. As everywhere in this project the levels are a selection and not a
 threshold: `WARNING` does not pull `ERROR` in with it, both are enabled by
 default. The exception from quiet hours is a selection of its own too (default
-`ERROR`) — left empty, quiet hours apply without exception. The same time for start and
-end means no quiet hours.
+`ERROR`) — left empty, quiet hours apply without exception. The same time for
+start and end means no quiet hours.
 
 The blueprint does not update along with the integration: after an update that
 changes it, choose **Re-import blueprint** in its menu on the blueprints page.

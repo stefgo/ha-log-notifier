@@ -165,3 +165,26 @@ async def test_quiet_hours(
     await _send(hass)
 
     assert bool(pushes) is delivered
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("```\ndisk full\n```", "disk full"),
+        ("```json\n[1, 2]\n```", "[1, 2]"),
+        # Without a line break the first word is not a language.
+        ("```rm failed```", "rm failed"),
+        ("before ```code``` after", "before   after"),
+        ("**bold**", "bold"),
+    ],
+)
+async def test_message_text(
+    hass: HomeAssistant, automation, add_service, pushes, content: str, message: str
+) -> None:
+    """Code is left out — unless there is nothing else to say."""
+    add_service("phone")
+    await automation(["phone"], **AWAKE)
+
+    await _send(hass, content)
+
+    assert pushes == [("phone", message)]
