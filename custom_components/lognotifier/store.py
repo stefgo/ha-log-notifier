@@ -81,7 +81,10 @@ class MessageStore:
                     buffer.messages.append(Message.from_dict(item))
                 except (KeyError, TypeError, ValueError):
                     continue  # one broken row must not cost the whole channel
-            buffer.last_read_id = int(raw.get("last_read_id", 0))
+            # Up to 1.5.0 any number was accepted here, however high.
+            buffer.last_read_id = min(
+                int(raw.get("last_read_id", 0)), self._next_id - 1
+            )
             self._buffers[channel_id] = buffer
 
     def _data(self) -> dict[str, Any]:
@@ -211,10 +214,14 @@ class MessageStore:
         """Set the read position; without ``up_to_id`` everything counts as read.
 
         The position never moves backwards — two clients acknowledging in
-        different orders must not inflate the badge again.
+        different orders must not inflate the badge again. Nor does it move
+        past the newest message: a number that is too high would silence every
+        message still to come.
         """
         buffer = self._buffer(channel_id)
-        target = up_to_id if up_to_id is not None else self._latest_id(buffer)
+        target = self._latest_id(buffer)
+        if up_to_id is not None:
+            target = min(target, up_to_id)
         if target <= buffer.last_read_id:
             return False
         buffer.last_read_id = target

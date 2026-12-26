@@ -609,3 +609,31 @@ def test_the_wait_starts_over_with_every_write(monkeypatch):
 def test_stored_milliseconds_are_repaired():
     data = {"id": 1, "ts": 1700000000000.0, "content": "x"}
     assert models.Message.from_dict(data).ts == 1700000000
+
+
+def test_read_position_stays_within_the_messages():
+    # Beyond them it would silence everything that is still to come.
+    store, _ = make_store()
+    channel = store.channel("backups")
+    assert not store.mark_read("backups", 10**9)
+    _, second, third = (add(store, "ERROR") for _ in range(3))
+    assert store.unread_count(channel) == 3
+    store.mark_read("backups", second.id)
+    assert store.unread_count(channel) == 1
+    store.mark_read("backups", 10**9)
+    assert store.last_read_id("backups") == third.id
+    add(store, "ERROR")
+    assert store.unread_count(channel) == 1
+
+
+def test_stored_read_position_is_repaired():
+    data = {
+        "next_id": 5,
+        "channels": {"backups": {"last_read_id": 10**9, "messages": []}},
+    }
+    store = store_mod.MessageStore(FakeStore(data))
+    asyncio.run(store.async_load())
+    store.set_channels([make_channel()])
+    assert store.last_read_id("backups") == 4
+    add(store, "ERROR")
+    assert store.unread_count(store.channel("backups")) == 1

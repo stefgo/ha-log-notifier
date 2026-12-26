@@ -227,3 +227,18 @@ async def test_half_an_emoji_harms_neither_storage_nor_card(
     ws = await hass_ws_client(hass)
     await ws.send_json({"id": 1, "type": f"{DOMAIN}/channels"})
     assert (await ws.receive_json())["success"]
+
+
+async def test_mark_read_cannot_silence_later_messages(
+    hass: HomeAssistant, runtime, hass_ws_client, hass_read_only_access_token
+) -> None:
+    """Any user may mark as read, but only what is there."""
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await _send(hass)
+    command = {"type": f"{DOMAIN}/mark_read", "channel_id": "backups"}
+    await client.send_json({"id": 1, **command, "up_to_id": 10**9})
+    assert (await client.receive_json())["result"]["unread"] == 0
+
+    await _send(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.lognotifier_backups_unread").state == "1"

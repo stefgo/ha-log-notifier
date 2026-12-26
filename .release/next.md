@@ -67,6 +67,9 @@ public issue, check it for passwords and addresses.
   action. So far only the card checked that. Automations keep working, but a dashboard
   button that runs a script with this action now refuses users without administrator
   rights.
+- **Marking as read no longer reaches into the future.** A number that is too high in
+  `lognotifier.mark_read` kept the counter at 0 for good, across restarts. It now stops at
+  the newest message, and a read position that is already wrong is corrected at the start.
 
 ### If you copied the automation from the README
 
