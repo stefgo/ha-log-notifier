@@ -19,6 +19,7 @@ from .const import (
     MAX_TAG_CHARS,
     MAX_TAGS,
     MAX_TITLE_CHARS,
+    STORAGE_MAX_SAVE_DELAY,
     STORAGE_SAVE_DELAY,
 )
 from .models import (
@@ -62,6 +63,8 @@ class MessageStore:
         self._buffers: dict[str, ChannelBuffer] = {}
         self._channels: dict[str, Channel] = {}
         self._next_id: int = 1
+        #: When the oldest change that is not written yet happened (monotonic).
+        self._unsaved_since: float | None = None
 
     # --- Loading and saving -----------------------------------------------
 
@@ -82,7 +85,12 @@ class MessageStore:
             self._buffers[channel_id] = buffer
 
     def _data(self) -> dict[str, Any]:
-        """Serialization for the storage write."""
+        """Serialization for the storage write.
+
+        Called by the storage at the moment it writes, so whatever changes
+        from here on waits for the next write.
+        """
+        self._unsaved_since = None
         return {
             "next_id": self._next_id,
             "channels": {
@@ -95,8 +103,22 @@ class MessageStore:
         }
 
     def _schedule_save(self) -> None:
-        """Trigger a delayed write — a burst of messages then costs one file."""
-        self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
+        """Trigger a delayed write — a burst of messages then costs one file.
+
+        Every call postpones the write, so a steady stream would put it off
+        forever. The delay therefore shrinks as the oldest unwritten change
+        approaches ``STORAGE_MAX_SAVE_DELAY``.
+        """
+        now = time.monotonic()
+        # Through a local variable: older Home Assistant versions call _data
+        # in a worker thread, which may reset the attribute in between.
+        since = self._unsaved_since
+        if since is None:
+            self._unsaved_since = since = now
+        remaining = since + STORAGE_MAX_SAVE_DELAY - now
+        self._store.async_delay_save(
+            self._data, max(0.0, min(STORAGE_SAVE_DELAY, remaining))
+        )
 
     # --- Channel management ------------------------------------------------
 

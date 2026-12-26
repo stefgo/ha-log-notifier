@@ -694,8 +694,10 @@ there:
 ## Storage
 
 Messages live in memory as a ring buffer and are written to
-`.storage/lognotifier.messages` with a delay. Per channel there is a maximum
-count (default 500, max. 5000) and a maximum age (default 30 days, max. 365,
+`.storage/lognotifier.messages` ten seconds after the last change, and after a
+minute at the latest when changes keep coming. A crash or a power cut costs
+what is not written yet; a regular restart costs nothing. Per channel there is a
+maximum count (default 500, max. 5000) and a maximum age (default 30 days, max. 365,
 `0` = unlimited); anything older is cleaned up on write and every six hours.
 When a channel is deleted, its messages go with it.
 

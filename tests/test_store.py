@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import time
+import types
 
 from conftest import PACKAGE
 
@@ -518,3 +520,60 @@ def test_clean_text_keeps_whole_characters():
     assert models.clean_text("\ud83c\udf89") == "🎉"
     # What surrogateescape leaves of a byte that was not UTF-8.
     assert models.clean_text("a\udcffb") == "a\ufffdb"
+
+
+class DelayingStore(FakeStore):
+    """Storage stand-in that only writes when the test says so."""
+
+    def __init__(self):
+        super().__init__()
+        self.delay = None
+        self.data_func = None
+
+    def async_delay_save(self, data_func, delay=0):
+        self.data_func = data_func
+        self.delay = delay
+
+    def write(self):
+        self.saved = self.data_func()
+
+
+def make_delaying_store(monkeypatch):
+    """A store with nothing left to write, and a clock to turn by hand."""
+    clock = types.SimpleNamespace(now=1000.0, time=time.time)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(store_mod, "time", clock)
+    fake = DelayingStore()
+    store = store_mod.MessageStore(fake)
+    store.set_channels([make_channel()])
+    fake.write()
+    return store, fake, clock
+
+
+def test_a_steady_stream_does_not_postpone_saving_forever(monkeypatch):
+    store, fake, clock = make_delaying_store(monkeypatch)
+    start = clock.now
+    due = []
+    for offset in range(0, 70, 5):
+        clock.now = start + offset
+        add(store, "INFO")
+        due.append(offset + fake.delay)
+    # Ten seconds after each message, but never past a minute after the first.
+    assert due[0] == const.STORAGE_SAVE_DELAY
+    assert due[1] == 5 + const.STORAGE_SAVE_DELAY
+    assert max(due[:13]) == const.STORAGE_MAX_SAVE_DELAY
+    # A write that is overdue is due at once, not in the past.
+    assert fake.delay == 0
+
+
+def test_the_wait_starts_over_with_every_write(monkeypatch):
+    # Also after a failed one: the storage has fetched the data by then, and
+    # the next message has to bring it back in reasonable time.
+    store, fake, clock = make_delaying_store(monkeypatch)
+    add(store, "INFO")
+    clock.now += const.STORAGE_MAX_SAVE_DELAY - 1
+    add(store, "INFO")
+    assert fake.delay == 1
+    fake.write()
+    add(store, "INFO")
+    assert fake.delay == const.STORAGE_SAVE_DELAY

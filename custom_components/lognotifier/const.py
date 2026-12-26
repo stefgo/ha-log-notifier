@@ -159,7 +159,10 @@ DATA_SUBSCRIBERS = f"{DOMAIN}_subscribers"
 
 STORAGE_KEY = f"{DOMAIN}.messages"
 STORAGE_VERSION = 1
+#: Seconds without a change before the messages are written …
 STORAGE_SAVE_DELAY = 10
+#: … and the longest a change waits when there is no such pause.
+STORAGE_MAX_SAVE_DELAY = 60
 
 # --- Frontend -------------------------------------------------------------
 CARD_FILENAME = "log-notifier-card.js"

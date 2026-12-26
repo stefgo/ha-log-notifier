@@ -21,3 +21,6 @@ Nothing inside an HTML comment is published.
   and to assign message numbers twice.
 - **Messages sent in several pieces arrive complete.** Over HTTP only the first piece was
   read: plain text was cut off without an error, JSON was refused with `400`.
+- **Busy channels are saved as well.** Saving waited for ten seconds without a new
+  message, so with a steady stream it never happened, and a crash or power cut cost
+  everything since the last pause. Messages are now written after a minute at the latest.

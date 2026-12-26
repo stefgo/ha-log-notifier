@@ -206,3 +206,26 @@ async def test_new_entry_does_not_inherit_messages(
 
     await _change_channels(hass, entry, TWO_CHANNELS)
     assert _contents(entry) == []
+
+
+async def test_steady_stream_is_saved(
+    hass: HomeAssistant, hass_storage, config_entry, monkeypatch
+) -> None:
+    """With Home Assistant's own timer: no pause between messages is needed."""
+    store_module = "custom_components.lognotifier.store"
+    monkeypatch.setattr(f"{store_module}.STORAGE_SAVE_DELAY", 0.3)
+    monkeypatch.setattr(f"{store_module}.STORAGE_MAX_SAVE_DELAY", 0.6)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    def saved() -> int:
+        data = hass_storage.get(STORAGE_KEY, {}).get("data", {"channels": {}})
+        return len(data["channels"].get("backups", {}).get("messages", []))
+
+    # Far more often than the delay, so it alone would never run out.
+    for index in range(60):
+        await _send(hass, str(index))
+        await asyncio.sleep(0.03)
+        if saved():
+            break
+    assert saved()
