@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.setup import async_setup_component
 
 from custom_components.lognotifier.const import (
     ATTR_BLOCKS,
@@ -219,3 +220,59 @@ async def test_clear_of_an_unknown_channel_is_a_validation_error(
         await hass.services.async_call(
             DOMAIN, SERVICE_CLEAR, {ATTR_CHANNEL_ID: "nope"}, blocking=True
         )
+
+
+CLEAR_BACKUPS = [
+    {"action": f"{DOMAIN}.{SERVICE_CLEAR}", "data": {ATTR_CHANNEL_ID: "backups"}}
+]
+
+
+async def test_clear_is_for_administrators(
+    hass: HomeAssistant, runtime, hass_admin_user, hass_read_only_user, tmp_path
+) -> None:
+    """The same rule as in the card, whether called directly or by a script."""
+    hass.config.config_dir = str(tmp_path)
+    script = {"clear_it": {"sequence": CLEAR_BACKUPS}}
+    assert await async_setup_component(hass, "script", {"script": script})
+    await _send(hass)
+
+    async def clear(domain: str, service: str, data: dict, user) -> None:
+        await hass.services.async_call(
+            domain, service, data, blocking=True, context=Context(user_id=user.id)
+        )
+
+    direct = (DOMAIN, SERVICE_CLEAR, {ATTR_CHANNEL_ID: "backups"})
+    for call in (direct, ("script", "clear_it", {})):
+        with pytest.raises(Unauthorized):
+            await clear(*call, hass_read_only_user)
+        assert len(runtime.store.messages("backups")) == 1
+
+    await clear(*direct, hass_admin_user)
+    assert runtime.store.messages("backups") == []
+
+
+async def test_clear_works_from_an_automation(
+    hass: HomeAssistant, runtime, tmp_path
+) -> None:
+    """An automation acts without a user, directly and through a script."""
+    hass.config.config_dir = str(tmp_path)
+    script = {"clear_it": {"sequence": CLEAR_BACKUPS}}
+    assert await async_setup_component(hass, "script", {"script": script})
+    automations = [
+        {
+            "alias": event,
+            "triggers": [{"trigger": "event", "event_type": event}],
+            "actions": actions,
+        }
+        for event, actions in (
+            ("clear_directly", CLEAR_BACKUPS),
+            ("clear_by_script", [{"action": "script.clear_it"}]),
+        )
+    ]
+    assert await async_setup_component(hass, "automation", {"automation": automations})
+
+    for event in ("clear_directly", "clear_by_script"):
+        await _send(hass)
+        hass.bus.async_fire(event)
+        await hass.async_block_till_done()
+        assert runtime.store.messages("backups") == []

@@ -683,10 +683,23 @@ Event data: `channel_id`, `channel_name`, `message_id`, `level`, `content`,
 | --- | --- | --- |
 | `lognotifier.send` | `channel_id`, `content`, `level`, `title`, `source`, `tags`, `format`, `blocks` | File a message from an HA automation — the same path as the ingest, only without HTTP |
 | `lognotifier.mark_read` | `channel_id` (optional), `up_to_id` (optional) | Set the read position; without a channel the call applies to all |
-| `lognotifier.clear` | `channel_id` | Empty a channel |
+| `lognotifier.clear` | `channel_id` | Empty a channel (administrators only; automations may) |
 
 An unknown channel results in an error on the call, not in silently doing
 nothing.
+
+## Who may do what
+
+| | Every logged-in user | Administrators only |
+| --- | --- | --- |
+| Messages | read those of **all** channels, send new ones | empty a channel |
+| Read position | change it — it is shared, not kept per user | |
+| Channels | | create, change and delete them |
+
+There are no permissions per channel. If other people have an account on your
+Home Assistant, keep passwords and the like out of the messages. An automation
+runs without a user and may do everything; a script started by hand has the
+rights of the person starting it.
 
 ## The card's interface
 

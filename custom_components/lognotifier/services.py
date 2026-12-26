@@ -6,6 +6,7 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import (
     ATTR_BLOCKS,
@@ -120,4 +121,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_MARK_READ, async_mark_read, MARK_READ_SCHEMA
     )
-    hass.services.async_register(DOMAIN, SERVICE_CLEAR, async_clear, CLEAR_SCHEMA)
+    # Throws messages away for everybody, so it takes an administrator, like
+    # "Clear" in the card. Calls without a user — automations — are not affected.
+    async_register_admin_service(hass, DOMAIN, SERVICE_CLEAR, async_clear, CLEAR_SCHEMA)

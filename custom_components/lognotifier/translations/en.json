@@ -118,7 +118,7 @@
     },
     "clear": {
       "name": "Clear channel",
-      "description": "Removes all messages of a channel.",
+      "description": "Removes all messages of a channel. Administrators only.",
       "fields": {
         "channel_id": { "name": "Channel", "description": "ID of the channel." }
       }

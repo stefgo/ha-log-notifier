@@ -61,6 +61,13 @@ The diagnostics file contained the last message of every channel in full. Now it
 how that message was built. If you have attached such a file from an earlier version to a
 public issue, check it for passwords and addresses.
 
+### Permissions
+
+- **Emptying a channel takes an administrator**, also through the `lognotifier.clear`
+  action. So far only the card checked that. Automations keep working, but a dashboard
+  button that runs a script with this action now refuses users without administrator
+  rights.
+
 ### If you copied the automation from the README
 
 The example that pushes as soon as an `ERROR` is unread never fired, and the README named

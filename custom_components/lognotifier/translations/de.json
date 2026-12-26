@@ -118,7 +118,7 @@
     },
     "clear": {
       "name": "Kanal leeren",
-      "description": "Entfernt alle Meldungen eines Kanals.",
+      "description": "Entfernt alle Meldungen eines Kanals. Nur für Administratoren.",
       "fields": {
         "channel_id": { "name": "Kanal", "description": "ID des Kanals." }
       }
