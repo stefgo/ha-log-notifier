@@ -41,3 +41,9 @@ Nothing inside an HTML comment is published.
 - **The card limits nesting to 10 levels.** A line of some thousand `>`, `*` or `_` kept
   the card from showing the other messages of the channel, even after a reload. What is
   nested deeper now stays plain text.
+
+### A restart keeps all messages
+
+- **Channels that keep more than 500 messages no longer lose the rest on a restart.** Every
+  restart of Home Assistant cut them down to the newest 500, whatever the channel was set
+  to. Messages already lost that way do not come back.

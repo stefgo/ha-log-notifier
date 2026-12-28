@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from .const import (
     MAX_CONTENT_CHARS,
+    MAX_MESSAGES_LIMIT,
     MAX_SOURCE_CHARS,
     MAX_TAG_CHARS,
     MAX_TAGS,
@@ -80,7 +81,8 @@ class MessageStore:
             return
         self._next_id = int(data.get("next_id", 1))
         for channel_id, raw in (data.get("channels") or {}).items():
-            buffer = ChannelBuffer(maxlen=self._maxlen(channel_id))
+            # The channels are not known yet: set_channels() applies their limits.
+            buffer = ChannelBuffer(maxlen=MAX_MESSAGES_LIMIT)
             for item in raw.get("messages") or []:
                 try:
                     buffer.messages.append(Message.from_dict(item))

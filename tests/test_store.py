@@ -8,6 +8,7 @@ import json
 import time
 import types
 
+import pytest
 from conftest import PACKAGE
 
 const = importlib.import_module(f"{PACKAGE}.const")
@@ -254,6 +255,24 @@ def test_state_survives_a_restart():
     channel = restored.channel("backups")
     assert restored.unread_count(channel) == 1
     assert len(restored.messages("backups", limit=10)) == 2
+
+
+@pytest.mark.parametrize(("limit", "kept"), [(5000, 700), (600, 600), (100, 100)])
+def test_restart_keeps_as_many_messages_as_configured(limit, kept):
+    """The file is read before the channels and their limits are known."""
+    store, fake = make_store([make_channel(max_messages=5000)])
+    for number in range(700):
+        add(store, "INFO", content=str(number))
+
+    fake_after = FakeStore(fake.saved)
+    restored = store_mod.MessageStore(fake_after)
+    asyncio.run(restored.async_load())
+    restored.set_channels([make_channel(max_messages=limit)])
+
+    messages = restored.messages("backups", limit=5000)
+    assert len(messages) == kept
+    assert messages[0].content == "699"
+    assert len(fake_after.saved["channels"]["backups"]["messages"]) == kept
 
 
 def test_broken_row_does_not_cost_the_channel():
