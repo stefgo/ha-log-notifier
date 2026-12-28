@@ -47,3 +47,5 @@ Nothing inside an HTML comment is published.
 - **Channels that keep more than 500 messages no longer lose the rest on a restart.** Every
   restart of Home Assistant cut them down to the newest 500, whatever the channel was set
   to. Messages already lost that way do not come back.
+- **A message to a channel deleted or disabled while it is being sent is refused** with
+  `401` instead of being confirmed.

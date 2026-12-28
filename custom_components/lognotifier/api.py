@@ -63,6 +63,18 @@ class LogNotifierIngestView(HomeAssistantView):
                 return runtime
         return None
 
+    def _reject_token(self, request: web.Request) -> web.Response:
+        """The answer to a token that opens no channel.
+
+        No hint about whether the token exists and only the channel is
+        disabled — and the token itself does not belong in the log.
+        """
+        _LOGGER.warning(
+            "Rejected ingest with unknown or disabled token from %s",
+            request.remote,
+        )
+        return self.json_message("Unknown token", 401)
+
     @staticmethod
     def _match_channel(runtime: LogNotifierRuntime, token: str) -> Channel | None:
         """Token → channel, in constant time per candidate.
@@ -86,13 +98,7 @@ class LogNotifierIngestView(HomeAssistantView):
 
         channel = self._match_channel(runtime, token)
         if channel is None or not channel.enabled:
-            # No hint about whether the token exists and only the channel is
-            # disabled — and the token itself does not belong in the log.
-            _LOGGER.warning(
-                "Rejected ingest with unknown or disabled token from %s",
-                request.remote,
-            )
-            return self.json_message("Unknown token", 401)
+            return self._reject_token(request)
 
         if not runtime.rate_limiter.allow(channel.id):
             _LOGGER.warning("Channel %s is over the rate limit", channel.id)
@@ -106,6 +112,12 @@ class LogNotifierIngestView(HomeAssistantView):
         raw = await _read_body(request)
         if len(raw) > MAX_BODY_BYTES:
             return self.json_message("Message too large", 413)
+
+        # The body may take its time. A channel deleted meanwhile would come
+        # back to life in the storage with this message.
+        channel = runtime.store.channel(channel.id)
+        if channel is None or not channel.enabled:
+            return self._reject_token(request)
 
         query = request.query
         try:

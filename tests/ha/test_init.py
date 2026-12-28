@@ -204,6 +204,32 @@ async def test_message_in_flight_survives_the_reload(
     assert _contents(setup_entry) == ["slow"]
 
 
+@pytest.mark.parametrize(
+    "channels",
+    [
+        channel_options("services", name="Services", token="token-services"),
+        {**TWO_CHANNELS, **channel_options(enabled=False)},
+    ],
+    ids=["deleted", "disabled"],
+)
+async def test_message_in_flight_is_refused_once_the_channel_is_gone(
+    hass: HomeAssistant, setup_entry, hass_client_no_auth, channels
+) -> None:
+    """The body arrives after the channel was deleted or disabled."""
+    client = await hass_client_no_auth()
+    reader, writer = await _start_request(client, setup_entry.runtime_data)
+    await _change_channels(hass, setup_entry, channels)
+
+    writer.write(b"slow")
+    status = await reader.readline()
+    writer.close()
+    assert b" 401 " in status
+    store = setup_entry.runtime_data.store
+    saved = store._data()["channels"]
+    assert ("backups" in saved) == ("backups" in channels)
+    assert store.messages("backups") == []
+
+
 async def test_deleted_channel_takes_its_messages_with_it(
     hass: HomeAssistant, setup_entry
 ) -> None:
